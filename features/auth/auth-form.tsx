@@ -26,7 +26,6 @@ import { validateAuthForm } from "./validation";
 interface ConfiguredProviders {
   google: boolean;
   github: boolean;
-  microsoft: boolean;
 }
 
 function GoogleIcon() {
@@ -65,17 +64,6 @@ function GitHubIcon() {
   );
 }
 
-function MicrosoftIcon() {
-  return (
-    <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" aria-hidden="true">
-      <rect x="1" y="1" width="10" height="10" fill="#F25022" />
-      <rect x="13" y="1" width="10" height="10" fill="#7FBA00" />
-      <rect x="1" y="13" width="10" height="10" fill="#00A4EF" />
-      <rect x="13" y="13" width="10" height="10" fill="#FFB900" />
-    </svg>
-  );
-}
-
 const featureHighlights = [
   { icon: Compass, labelTop: "Explore", labelBottom: "Careers" },
   { icon: BookOpen, labelTop: "Learn", labelBottom: "Skills" },
@@ -100,7 +88,6 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
   const [providers, setProviders] = useState<ConfiguredProviders>({
     google: false,
     github: false,
-    microsoft: false,
   });
 
   useEffect(() => {
@@ -177,15 +164,10 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
     }
   }
 
-  async function handleOAuth(provider: "google" | "github" | "microsoft") {
+  async function handleOAuth(provider: "google" | "github") {
     setError(null);
     if (!providers[provider]) {
-      const label =
-        provider === "google"
-          ? "Google"
-          : provider === "github"
-            ? "GitHub"
-            : "Microsoft";
+      const label = provider === "google" ? "Google" : "GitHub";
       setError(
         `${label} sign-in is not configured in this environment yet. Use email & password or another configured provider.`,
       );
@@ -484,7 +466,7 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
             <div className="h-px flex-1 bg-[#E5EDF2]" />
           </div>
 
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 gap-2.5">
             <button
               type="button"
               onClick={() => handleOAuth("google")}
@@ -510,19 +492,6 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
             >
               <GitHubIcon />
               <span>GitHub</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleOAuth("microsoft")}
-              aria-label="Continue with Microsoft"
-              className={`flex min-h-[42px] items-center justify-center gap-1.5 rounded-full border px-2 text-xs font-semibold shadow-2xs transition-colors ${
-                providers.microsoft
-                  ? "border-[#DCE6EE] bg-white text-[#062B50] hover:bg-[#F5F8FA]"
-                  : "border-[#E6EDF2] bg-white text-[#526781] hover:bg-[#F8FAFC]"
-              }`}
-            >
-              <MicrosoftIcon />
-              <span>Microsoft</span>
             </button>
           </div>
 
