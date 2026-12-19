@@ -85,11 +85,17 @@ export const projectUpdateSchema = z.object({
   title: z.string().trim().min(2).max(120).optional(),
   description: z.string().trim().max(2000).optional(),
   runtime: z.enum(["node22", "python312"]).optional(),
+  archived: z.boolean().optional(),
 });
 
 export const projectFileUpsertSchema = z.object({
   path: z.string().trim().min(1).max(240),
   content: z.string().max(262_144),
+});
+
+export const projectFileRenameSchema = z.object({
+  fromPath: z.string().trim().min(1).max(240),
+  toPath: z.string().trim().min(1).max(240),
 });
 
 export const projectGenerateSchema = z.object({

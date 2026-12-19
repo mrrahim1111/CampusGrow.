@@ -24,6 +24,7 @@ import {
   FolderPlus,
   History,
   Lock,
+  Pencil,
   Play,
   Plus,
   RefreshCw,
@@ -33,9 +34,11 @@ import {
   Sparkles,
   Terminal as TerminalIcon,
   Trash2,
+  X,
 } from "lucide-react";
 import { StatusBanner } from "@/components/feedback/status-banner";
 import { AmbientProjectBackdrop } from "@/components/project-hub/ambient-backdrop";
+import { MobileSyntaxCodeEditor } from "@/components/project-hub/code-editor";
 import {
   ArchitectureReviewBanner,
   type DeploymentRow,
@@ -244,7 +247,12 @@ function ProjectWorkspaceContent() {
   const [selectedPath, setSelectedPath] = useState("");
   const [savedContent, setSavedContent] = useState("");
   const [fileContent, setFileContent] = useState("");
+  const [draftsByPath, setDraftsByPath] = useState<
+    Record<string, { content: string; saved: string }>
+  >({});
   const [openTabs, setOpenTabs] = useState<string[]>([]);
+  const [renamingPath, setRenamingPath] = useState<string | null>(null);
+  const [renameTarget, setRenameTarget] = useState("");
   const [treeOpen, setTreeOpen] = useState(true);
   const [fileSearch, setFileSearch] = useState("");
   const [newFilePath, setNewFilePath] = useState("");
@@ -292,6 +300,17 @@ function ProjectWorkspaceContent() {
   const loadFile = useCallback(
     async (filePath: string) => {
       try {
+        const cached = draftsByPath[filePath];
+        if (cached && cached.content !== cached.saved) {
+          selectedPathRef.current = filePath;
+          setSelectedPath(filePath);
+          setSavedContent(cached.saved);
+          setFileContent(cached.content);
+          setOpenTabs((prev) =>
+            prev.includes(filePath) ? prev : [...prev.slice(-4), filePath],
+          );
+          return;
+        }
         const res = await apiFetch<{ content: string }>(
           `/api/projects/${params.projectId}/files?path=${encodeURIComponent(filePath)}`,
         );
@@ -299,6 +318,10 @@ function ProjectWorkspaceContent() {
         setSelectedPath(filePath);
         setSavedContent(res.content);
         setFileContent(res.content);
+        setDraftsByPath((prev) => ({
+          ...prev,
+          [filePath]: { content: res.content, saved: res.content },
+        }));
         setOpenTabs((prev) =>
           prev.includes(filePath) ? prev : [...prev.slice(-4), filePath],
         );
@@ -306,7 +329,7 @@ function ProjectWorkspaceContent() {
         setError(err instanceof Error ? err.message : "Could not read file.");
       }
     },
-    [params.projectId],
+    [draftsByPath, params.projectId],
   );
 
   const loadPreview = useCallback(async () => {
@@ -410,6 +433,10 @@ function ProjectWorkspaceContent() {
         },
       );
       setSavedContent(fileContent);
+      setDraftsByPath((prev) => ({
+        ...prev,
+        [selectedPath]: { content: fileContent, saved: fileContent },
+      }));
       setDetail((prev) =>
         prev ? { ...prev, project: { ...prev.project, ...res.project } } : prev,
       );
@@ -488,9 +515,57 @@ function ProjectWorkspaceContent() {
         setSavedContent("");
       }
       setOpenTabs((prev) => prev.filter((p) => p !== pathToDelete));
+      setDraftsByPath((prev) => {
+        const next = { ...prev };
+        delete next[pathToDelete];
+        return next;
+      });
       triggerReload();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not delete file.");
+    }
+  }
+
+  async function handleRenameFile(e: React.FormEvent) {
+    e.preventDefault();
+    if (!renamingPath) return;
+    const cleaned = renameTarget.trim().replace(/^\/+|\/+$/g, "");
+    if (!cleaned || cleaned === renamingPath) {
+      setRenamingPath(null);
+      return;
+    }
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await apiFetch<{ fromPath: string; toPath: string }>(
+        `/api/projects/${params.projectId}/files`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({ fromPath: renamingPath, toPath: cleaned }),
+        },
+      );
+      setOpenTabs((prev) =>
+        prev.map((tab) => (tab === res.fromPath ? res.toPath : tab)),
+      );
+      setDraftsByPath((prev) => {
+        const next = { ...prev };
+        const existing = next[res.fromPath];
+        if (existing) {
+          delete next[res.fromPath];
+          next[res.toPath] = existing;
+        }
+        return next;
+      });
+      if (selectedPath === res.fromPath) {
+        selectedPathRef.current = res.toPath;
+        setSelectedPath(res.toPath);
+      }
+      setRenamingPath(null);
+      setRenameTarget("");
+      setNotice(`Renamed ${res.fromPath} to ${res.toPath}`);
+      triggerReload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not rename file.");
     }
   }
 
@@ -575,10 +650,6 @@ function ProjectWorkspaceContent() {
     [detail?.files],
   );
 
-  const lineCount = useMemo(
-    () => Math.max(10, fileContent.split("\n").length),
-    [fileContent],
-  );
   const hasUnsavedChanges = selectedPath !== "" && fileContent !== savedContent;
 
   if (loading) {
@@ -1219,20 +1290,53 @@ function ProjectWorkspaceContent() {
             {/* Open File Tabs & Drawer Controls */}
             <div className="flex items-center justify-between gap-2">
               <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto pb-1">
-                {openTabs.map((tabPath) => (
-                  <button
-                    key={tabPath}
-                    type="button"
-                    onClick={() => void loadFile(tabPath)}
-                    className={`shrink-0 rounded-lg border px-2.5 py-1 font-code text-[11px] ${
-                      selectedPath === tabPath
-                        ? "border-[var(--cg-primary)] bg-[var(--cg-surface)] font-semibold text-[var(--cg-text)]"
-                        : "border-[var(--cg-border)] bg-[var(--cg-surface-muted)] text-[var(--cg-text-muted)]"
-                    }`}
-                  >
-                    {tabPath.split("/").pop()}
-                  </button>
-                ))}
+                {openTabs.map((tabPath) => {
+                  const tabDraft = draftsByPath[tabPath];
+                  const isDirty =
+                    tabPath === selectedPath
+                      ? hasUnsavedChanges
+                      : Boolean(tabDraft && tabDraft.content !== tabDraft.saved);
+                  return (
+                    <div
+                      key={tabPath}
+                      className={`inline-flex shrink-0 items-center gap-1 rounded-lg border px-2 py-1 font-code text-[11px] ${
+                        selectedPath === tabPath
+                          ? "border-[var(--cg-primary)] bg-[var(--cg-surface)] font-semibold text-[var(--cg-text)]"
+                          : "border-[var(--cg-border)] bg-[var(--cg-surface-muted)] text-[var(--cg-text-muted)]"
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => void loadFile(tabPath)}
+                        className="inline-flex items-center gap-1"
+                      >
+                        {isDirty && (
+                          <span
+                            className="h-1.5 w-1.5 rounded-full bg-[var(--cg-warning)]"
+                            aria-label="Unsaved changes"
+                          />
+                        )}
+                        <span>{tabPath.split("/").pop()}</span>
+                      </button>
+                      {openTabs.length > 1 && (
+                        <button
+                          type="button"
+                          aria-label={`Close tab ${tabPath}`}
+                          onClick={() => {
+                            const remaining = openTabs.filter((t) => t !== tabPath);
+                            setOpenTabs(remaining);
+                            if (selectedPath === tabPath && remaining[0]) {
+                              void loadFile(remaining[0]);
+                            }
+                          }}
+                          className="rounded p-0.5 opacity-60 hover:opacity-100"
+                        >
+                          <X className="h-2.5 w-2.5" aria-hidden="true" />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
               <button
                 type="button"
@@ -1323,39 +1427,77 @@ function ProjectWorkspaceContent() {
             {/* Mobile Code Editor */}
             {selectedPath ? (
               <section className="flex flex-col gap-2">
-                <div className="flex items-center justify-between rounded-xl border border-[var(--cg-border)] bg-[var(--cg-surface)] px-3 py-2 text-xs">
-                  <span className="font-code truncate font-semibold text-[var(--cg-text)]">
-                    {selectedPath}
-                  </span>
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--cg-border)] bg-[var(--cg-surface)] px-3 py-2 text-xs">
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <span className="font-code truncate font-semibold text-[var(--cg-text)]">
+                      {selectedPath}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label={`Rename ${selectedPath}`}
+                      onClick={() => {
+                        setRenamingPath(selectedPath);
+                        setRenameTarget(selectedPath);
+                      }}
+                      className="shrink-0 rounded p-1 text-[var(--cg-text-muted)] hover:bg-[var(--cg-surface-muted)] hover:text-[var(--cg-primary)]"
+                    >
+                      <Pencil className="h-3 w-3" aria-hidden="true" />
+                    </button>
+                  </div>
                   <span
-                    className={`font-label text-[11px] font-semibold ${
+                    className={`shrink-0 font-label text-[11px] font-semibold ${
                       hasUnsavedChanges
                         ? "text-[var(--cg-warning)]"
                         : "text-[var(--cg-primary)]"
                     }`}
                   >
-                    {hasUnsavedChanges ? "Unsaved changes" : "Saved • Cloud Synced"}
+                    {hasUnsavedChanges ? "● Unsaved" : "Saved • Cloud"}
                   </span>
                 </div>
 
-                <div className="flex overflow-hidden rounded-2xl border border-[var(--cg-border)] bg-[var(--cg-code-background)]">
-                  <div
-                    aria-hidden="true"
-                    className="select-none border-r border-white/10 px-2.5 py-3 text-right font-code text-xs leading-5 text-white/40 tabular-nums"
+                {renamingPath === selectedPath && (
+                  <form
+                    onSubmit={(e) => void handleRenameFile(e)}
+                    className="flex items-center gap-1.5 rounded-xl border border-[var(--cg-primary)]/40 bg-[var(--cg-surface)] p-2"
                   >
-                    {Array.from({ length: lineCount }, (_, idx) => (
-                      <div key={idx}>{idx + 1}</div>
-                    ))}
-                  </div>
-                  <textarea
-                    aria-label={`Editing ${selectedPath}`}
-                    rows={Math.min(22, Math.max(12, lineCount))}
-                    value={fileContent}
-                    onChange={(e) => setFileContent(e.target.value)}
-                    spellCheck={false}
-                    className="min-w-0 flex-1 resize-y bg-transparent p-3 font-code text-xs leading-5 text-[var(--cg-code-text)] focus:outline-none"
-                  />
-                </div>
+                    <input
+                      type="text"
+                      value={renameTarget}
+                      onChange={(e) => setRenameTarget(e.target.value)}
+                      aria-label="New file path for rename"
+                      className="min-w-0 flex-1 rounded-lg border border-[var(--cg-border)] bg-[var(--cg-background)] px-2.5 py-1 font-code text-xs"
+                    />
+                    <button
+                      type="submit"
+                      className="rounded-lg bg-[var(--cg-primary)] px-3 py-1 font-label text-xs font-semibold text-[var(--cg-on-primary)]"
+                    >
+                      Rename
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRenamingPath(null)}
+                      className="rounded-lg border border-[var(--cg-border)] px-2 py-1 font-label text-xs text-[var(--cg-text-muted)]"
+                    >
+                      Cancel
+                    </button>
+                  </form>
+                )}
+
+                <MobileSyntaxCodeEditor
+                  filePath={selectedPath}
+                  value={fileContent}
+                  savedValue={savedContent}
+                  onChange={(nextVal) => {
+                    setFileContent(nextVal);
+                    setDraftsByPath((prev) => ({
+                      ...prev,
+                      [selectedPath]: {
+                        content: nextVal,
+                        saved: savedContent,
+                      },
+                    }));
+                  }}
+                />
 
                 <div className="grid grid-cols-2 gap-2">
                   <button

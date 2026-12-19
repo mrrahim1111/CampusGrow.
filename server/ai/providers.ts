@@ -667,3 +667,213 @@ export async function callOllamaProvider(
     latencyMs: Date.now() - startedAt,
   };
 }
+
+export interface EmbeddingResponse {
+  providerSlug: AiProviderSlug;
+  modelId: string;
+  vector: number[];
+}
+
+export async function generateEmbeddingWithProvider(params: {
+  providerSlug: AiProviderSlug;
+  baseUrl: string;
+  apiKey: string;
+  text: string;
+  modelId?: string;
+}): Promise<EmbeddingResponse> {
+  const input = params.text.trim();
+  if (!input) {
+    throw new AppError("BAD_REQUEST", "Embedding input text cannot be empty.", 400);
+  }
+
+  if (params.providerSlug === "gemini") {
+    const model = params.modelId || "text-embedding-004";
+    const res = await fetch(
+      `${params.baseUrl.replace(/\/+$/, "")}/models/${encodeURIComponent(model)}:embedContent?key=${encodeURIComponent(params.apiKey.trim())}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content: { parts: [{ text: input }] } }),
+      },
+    );
+    if (!res.ok) {
+      throw new AppError("PROVIDER_UNAVAILABLE", `Gemini embeddings failed (${res.status}).`, 502);
+    }
+    const payload = (await res.json()) as { embedding?: { values?: number[] } };
+    const vector = payload.embedding?.values ?? [];
+    if (vector.length === 0) {
+      throw new AppError("PROVIDER_UNAVAILABLE", "Empty Gemini embedding returned.", 502);
+    }
+    return { providerSlug: "gemini", modelId: model, vector };
+  }
+
+  if (params.providerSlug === "ollama") {
+    const model = params.modelId || "nomic-embed-text";
+    const res = await fetch(`${params.baseUrl.replace(/\/+$/, "")}/api/embeddings`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ model, prompt: input }),
+    });
+    if (!res.ok) {
+      throw new AppError("PROVIDER_UNAVAILABLE", `Ollama embeddings failed (${res.status}).`, 502);
+    }
+    const payload = (await res.json()) as { embedding?: number[] };
+    const vector = payload.embedding ?? [];
+    if (vector.length === 0) {
+      throw new AppError("PROVIDER_UNAVAILABLE", "Empty Ollama embedding returned.", 502);
+    }
+    return { providerSlug: "ollama", modelId: model, vector };
+  }
+
+  if (
+    params.providerSlug === "mistral" ||
+    params.providerSlug === "openrouter" ||
+    params.providerSlug === "nvidia"
+  ) {
+    const model =
+      params.modelId ||
+      (params.providerSlug === "mistral" ? "mistral-embed" : "nvidia/nv-embedqa-e5-v5");
+    const res = await fetch(`${params.baseUrl.replace(/\/+$/, "")}/embeddings`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${params.apiKey.trim()}`,
+      },
+      body: JSON.stringify({ model, input }),
+    });
+    if (!res.ok) {
+      throw new AppError(
+        "PROVIDER_UNAVAILABLE",
+        `${params.providerSlug} embeddings failed (${res.status}).`,
+        502,
+      );
+    }
+    const payload = (await res.json()) as { data?: Array<{ embedding?: number[] }> };
+    const vector = payload.data?.[0]?.embedding ?? [];
+    if (vector.length === 0) {
+      throw new AppError("PROVIDER_UNAVAILABLE", "Empty embedding vector returned.", 502);
+    }
+    return { providerSlug: params.providerSlug, modelId: model, vector };
+  }
+
+  throw new AppError(
+    "BAD_REQUEST",
+    `Provider "${params.providerSlug}" does not expose an embeddings endpoint in CampusGrow.`,
+    400,
+  );
+}
+
+export async function* streamTextWithProvider(params: {
+  providerSlug: AiProviderSlug;
+  baseUrl: string;
+  apiKey: string;
+  modelId: string;
+  req: UnifiedAiRequest;
+}): AsyncGenerator<string, void, unknown> {
+  if (params.providerSlug === "gemini") {
+    const res = await fetch(
+      `${params.baseUrl.replace(/\/+$/, "")}/models/${encodeURIComponent(params.modelId)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(params.apiKey.trim())}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: params.req.systemInstruction }] },
+          contents: params.req.messages.map((m) => ({
+            role: m.role === "assistant" ? "model" : "user",
+            parts: [{ text: m.content }],
+          })),
+        }),
+      },
+    );
+    if (!res.ok || !res.body) {
+      throw new AppError("PROVIDER_UNAVAILABLE", `Gemini stream failed (${res.status}).`, 502);
+    }
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop() ?? "";
+      for (const raw of lines) {
+        if (!raw.startsWith("data:")) continue;
+        const jsonText = raw.slice(5).trim();
+        if (!jsonText || jsonText === "[DONE]") continue;
+        try {
+          const parsed = JSON.parse(jsonText) as {
+            candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+          };
+          const chunk =
+            parsed.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
+          if (chunk) yield chunk;
+        } catch {
+          // skip partial keepalive frames
+        }
+      }
+    }
+    return;
+  }
+
+  if (
+    params.providerSlug === "groq" ||
+    params.providerSlug === "openrouter" ||
+    params.providerSlug === "mistral" ||
+    params.providerSlug === "nvidia"
+  ) {
+    const res = await fetch(`${params.baseUrl.replace(/\/+$/, "")}/chat/completions`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${params.apiKey.trim()}`,
+      },
+      body: JSON.stringify({
+        model: params.modelId,
+        stream: true,
+        messages: [
+          { role: "system", content: params.req.systemInstruction },
+          ...params.req.messages.map((m) => ({ role: m.role, content: m.content })),
+        ],
+      }),
+    });
+    if (!res.ok || !res.body) {
+      throw new AppError(
+        "PROVIDER_UNAVAILABLE",
+        `${params.providerSlug} stream failed (${res.status}).`,
+        502,
+      );
+    }
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop() ?? "";
+      for (const raw of lines) {
+        if (!raw.startsWith("data:")) continue;
+        const jsonText = raw.slice(5).trim();
+        if (!jsonText || jsonText === "[DONE]") continue;
+        try {
+          const parsed = JSON.parse(jsonText) as {
+            choices?: Array<{ delta?: { content?: string } }>;
+          };
+          const delta = parsed.choices?.[0]?.delta?.content ?? "";
+          if (delta) yield delta;
+        } catch {
+          // ignore malformed keepalive chunk
+        }
+      }
+    }
+    return;
+  }
+
+  throw new AppError(
+    "PROVIDER_UNAVAILABLE",
+    `Streaming helper unavailable for ${params.providerSlug}.`,
+    502,
+  );
+}

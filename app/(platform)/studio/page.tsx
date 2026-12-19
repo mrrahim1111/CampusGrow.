@@ -4,10 +4,13 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import {
+  Archive,
+  ArchiveRestore,
   ArrowRight,
   ChevronRight,
   ClipboardCheck,
   Code2,
+  Copy,
   Database,
   GitBranch,
   Layers,
@@ -32,6 +35,7 @@ interface ProjectRow {
   status: string;
   version?: number;
   updatedAt?: string;
+  archivedAt?: string | null;
   stackJson?: {
     targetPlatform?: string;
     languages?: string[];
@@ -120,6 +124,9 @@ function StudioContent() {
   const [quickPrompt, setQuickPrompt] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [sortBy, setSortBy] = useState<"recent" | "title" | "version">("recent");
+  const [showArchived, setShowArchived] = useState(false);
+  const [busyProjectId, setBusyProjectId] = useState<string | null>(null);
 
   // Projects state
   const [projects, setProjects] = useState<ProjectRow[]>([]);
@@ -262,22 +269,74 @@ function StudioContent() {
     }
   }
 
-  const filteredProjects = projects.filter((p) => {
-    const matchesStatus =
-      statusFilter === "all" || p.status === statusFilter;
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return matchesStatus;
-    const stackText = JSON.stringify(p.stackJson ?? {}).toLowerCase();
-    return (
-      matchesStatus &&
-      (p.title.toLowerCase().includes(q) ||
-        p.description.toLowerCase().includes(q) ||
-        p.runtime.toLowerCase().includes(q) ||
-        stackText.includes(q))
-    );
-  });
+  async function handleDuplicateProject(projectId: string) {
+    setProjectsError(null);
+    setBusyProjectId(projectId);
+    try {
+      const res = await apiFetch<{ project: ProjectRow }>(
+        `/api/projects/${projectId}/duplicate`,
+        { method: "POST" },
+      );
+      setProjects((prev) => [res.project, ...prev]);
+    } catch (err) {
+      setProjectsError(
+        err instanceof Error ? err.message : "Could not duplicate project.",
+      );
+    } finally {
+      setBusyProjectId(null);
+    }
+  }
 
-  const latestProject = projects[0] ?? null;
+  async function handleToggleArchiveProject(p: ProjectRow) {
+    setProjectsError(null);
+    setBusyProjectId(p.id);
+    const nextArchived = !p.archivedAt;
+    try {
+      const res = await apiFetch<{ project: ProjectRow }>(
+        `/api/projects/${p.id}`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({ archived: nextArchived }),
+        },
+      );
+      setProjects((prev) =>
+        prev.map((row) => (row.id === p.id ? { ...row, ...res.project } : row)),
+      );
+    } catch (err) {
+      setProjectsError(
+        err instanceof Error ? err.message : "Could not update archive state.",
+      );
+    } finally {
+      setBusyProjectId(null);
+    }
+  }
+
+  const filteredProjects = projects
+    .filter((p) => {
+      const isArchived = Boolean(p.archivedAt);
+      if (isArchived !== showArchived) return false;
+      const matchesStatus =
+        statusFilter === "all" || p.status === statusFilter;
+      const q = searchQuery.trim().toLowerCase();
+      if (!q) return matchesStatus;
+      const stackText = JSON.stringify(p.stackJson ?? {}).toLowerCase();
+      return (
+        matchesStatus &&
+        (p.title.toLowerCase().includes(q) ||
+          p.description.toLowerCase().includes(q) ||
+          p.runtime.toLowerCase().includes(q) ||
+          stackText.includes(q))
+      );
+    })
+    .sort((a, b) => {
+      if (sortBy === "title") return a.title.localeCompare(b.title);
+      if (sortBy === "version") return (b.version ?? 1) - (a.version ?? 1);
+      const aTime = a.updatedAt ? Date.parse(a.updatedAt) : 0;
+      const bTime = b.updatedAt ? Date.parse(b.updatedAt) : 0;
+      return bTime - aTime;
+    });
+
+  const latestProject = projects.find((p) => !p.archivedAt) ?? projects[0] ?? null;
 
   return (
     <div className="relative mx-auto flex w-full max-w-md flex-col gap-5">
@@ -486,32 +545,60 @@ function StudioContent() {
                 </div>
 
                 {projects.length > 0 && (
-                  <div className="flex gap-2">
-                    <div className="relative flex-1">
-                      <Search
-                        className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--cg-text-muted)]"
-                        aria-hidden="true"
-                      />
-                      <input
-                        type="search"
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        placeholder="Search projects or stack..."
-                        className="w-full rounded-xl border border-[var(--cg-border)] bg-[var(--cg-surface)] py-2 pl-9 pr-3 text-xs text-[var(--cg-text)]"
-                      />
+                  <div className="flex flex-col gap-2">
+                    <div className="flex gap-2">
+                      <div className="relative flex-1">
+                        <Search
+                          className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--cg-text-muted)]"
+                          aria-hidden="true"
+                        />
+                        <input
+                          type="search"
+                          value={searchQuery}
+                          onChange={(e) => setSearchQuery(e.target.value)}
+                          placeholder="Search projects or stack..."
+                          className="w-full rounded-xl border border-[var(--cg-border)] bg-[var(--cg-surface)] py-2 pl-9 pr-3 text-xs text-[var(--cg-text)]"
+                        />
+                      </div>
+                      <select
+                        aria-label="Filter projects by status"
+                        value={statusFilter}
+                        onChange={(e) => setStatusFilter(e.target.value)}
+                        className="rounded-xl border border-[var(--cg-border)] bg-[var(--cg-surface)] px-2.5 py-2 text-xs text-[var(--cg-text)]"
+                      >
+                        <option value="all">All</option>
+                        <option value="draft">Draft</option>
+                        <option value="generated">Generated</option>
+                        <option value="tests_passed">Tests Passed</option>
+                        <option value="failed">Failed</option>
+                      </select>
                     </div>
-                    <select
-                      aria-label="Filter projects by status"
-                      value={statusFilter}
-                      onChange={(e) => setStatusFilter(e.target.value)}
-                      className="rounded-xl border border-[var(--cg-border)] bg-[var(--cg-surface)] px-2.5 py-2 text-xs text-[var(--cg-text)]"
-                    >
-                      <option value="all">All</option>
-                      <option value="draft">Draft</option>
-                      <option value="generated">Generated</option>
-                      <option value="tests_passed">Tests Passed</option>
-                      <option value="failed">Failed</option>
-                    </select>
+                    <div className="flex items-center justify-between gap-2">
+                      <select
+                        aria-label="Sort projects"
+                        value={sortBy}
+                        onChange={(e) =>
+                          setSortBy(e.target.value as "recent" | "title" | "version")
+                        }
+                        className="rounded-xl border border-[var(--cg-border)] bg-[var(--cg-surface)] px-2.5 py-1.5 text-xs text-[var(--cg-text)]"
+                      >
+                        <option value="recent">Sort: Recent</option>
+                        <option value="title">Sort: Title A-Z</option>
+                        <option value="version">Sort: Highest Version</option>
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => setShowArchived((v) => !v)}
+                        className={`inline-flex items-center gap-1 rounded-full border px-3 py-1.5 font-label text-xs font-semibold ${
+                          showArchived
+                            ? "border-[var(--cg-primary)] bg-[var(--cg-mint-glow)] text-[var(--cg-on-mint)]"
+                            : "border-[var(--cg-border)] bg-[var(--cg-surface)] text-[var(--cg-text-muted)]"
+                        }`}
+                      >
+                        <Archive className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>{showArchived ? "Viewing Archived" : "Show Archived"}</span>
+                      </button>
+                    </div>
                   </div>
                 )}
 
@@ -556,48 +643,81 @@ function StudioContent() {
                         ...(p.stackJson?.databases ?? []),
                       ].slice(0, 4);
                       return (
-                        <Link
+                        <article
                           key={p.id}
-                          href={`/projects/${p.id}`}
                           className="flex flex-col gap-2.5 rounded-2xl border border-[var(--cg-border)] bg-[var(--cg-surface)] p-4 shadow-xs transition-colors hover:border-[var(--cg-primary)]"
                         >
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="min-w-0">
-                              <h3 className="font-headline truncate text-base font-bold text-[var(--cg-text)]">
-                                {p.title}
-                              </h3>
-                              <p className="font-body text-xs text-[var(--cg-text-muted)]">
-                                v{p.version ?? 1} · {p.runtime}
-                              </p>
+                          <Link
+                            href={`/projects/${p.id}`}
+                            className="flex flex-col gap-2"
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <h3 className="font-headline truncate text-base font-bold text-[var(--cg-text)]">
+                                  {p.title}
+                                </h3>
+                                <p className="font-body text-xs text-[var(--cg-text-muted)]">
+                                  v{p.version ?? 1} · {p.runtime}
+                                </p>
+                              </div>
+                              <StatusBadge status={p.status} />
                             </div>
-                            <StatusBadge status={p.status} />
-                          </div>
-                          <p className="line-clamp-2 font-body text-xs text-[var(--cg-text-muted)]">
-                            {p.description || "Open integrated Project Hub IDE workspace."}
-                          </p>
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="flex flex-wrap gap-1.5">
-                              {tags.length > 0 ? (
-                                tags.map((tag) => (
-                                  <span
-                                    key={tag}
-                                    className="rounded-full bg-[var(--cg-surface-muted)] px-2.5 py-0.5 font-label text-[11px] font-semibold text-[var(--cg-text-muted)]"
-                                  >
-                                    {tag}
+                            <p className="line-clamp-2 font-body text-xs text-[var(--cg-text-muted)]">
+                              {p.description || "Open integrated Project Hub IDE workspace."}
+                            </p>
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex flex-wrap gap-1.5">
+                                {tags.length > 0 ? (
+                                  tags.map((tag) => (
+                                    <span
+                                      key={tag}
+                                      className="rounded-full bg-[var(--cg-surface-muted)] px-2.5 py-0.5 font-label text-[11px] font-semibold text-[var(--cg-text-muted)]"
+                                    >
+                                      {tag}
+                                    </span>
+                                  ))
+                                ) : (
+                                  <span className="rounded-full bg-[var(--cg-surface-muted)] px-2.5 py-0.5 font-label text-[11px] font-semibold text-[var(--cg-text-muted)]">
+                                    {p.runtime}
                                   </span>
-                                ))
-                              ) : (
-                                <span className="rounded-full bg-[var(--cg-surface-muted)] px-2.5 py-0.5 font-label text-[11px] font-semibold text-[var(--cg-text-muted)]">
-                                  {p.runtime}
-                                </span>
-                              )}
+                                )}
+                              </div>
+                              <ChevronRight
+                                className="h-4 w-4 shrink-0 text-[var(--cg-text-muted)]"
+                                aria-hidden="true"
+                              />
                             </div>
-                            <ChevronRight
-                              className="h-4 w-4 shrink-0 text-[var(--cg-text-muted)]"
-                              aria-hidden="true"
-                            />
+                          </Link>
+                          <div className="flex items-center justify-end gap-2 border-t border-[var(--cg-border)] pt-2">
+                            <button
+                              type="button"
+                              disabled={busyProjectId === p.id}
+                              onClick={() => void handleDuplicateProject(p.id)}
+                              className="inline-flex items-center gap-1 rounded-full border border-[var(--cg-border)] px-2.5 py-1 font-label text-[11px] font-semibold text-[var(--cg-text-muted)] hover:text-[var(--cg-text)] disabled:opacity-50"
+                            >
+                              <Copy className="h-3 w-3" aria-hidden="true" />
+                              <span>Duplicate</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busyProjectId === p.id}
+                              onClick={() => void handleToggleArchiveProject(p)}
+                              className="inline-flex items-center gap-1 rounded-full border border-[var(--cg-border)] px-2.5 py-1 font-label text-[11px] font-semibold text-[var(--cg-text-muted)] hover:text-[var(--cg-text)] disabled:opacity-50"
+                            >
+                              {p.archivedAt ? (
+                                <>
+                                  <ArchiveRestore className="h-3 w-3" aria-hidden="true" />
+                                  <span>Restore</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Archive className="h-3 w-3" aria-hidden="true" />
+                                  <span>Archive</span>
+                                </>
+                              )}
+                            </button>
                           </div>
-                        </Link>
+                        </article>
                       );
                     })}
                   </div>

@@ -15,6 +15,72 @@ export interface ExecutionResult {
   durationMs: number;
 }
 
+async function postToExecutionRunner(params: {
+  url: string;
+  token?: string;
+  payload: Record<string, unknown>;
+  timeoutMs: number;
+}): Promise<ExecutionResult & { previewUrl?: string | null }> {
+  const start = Date.now();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), params.timeoutMs + 2000);
+  try {
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+    };
+    if (params.token?.trim()) {
+      headers.Authorization = `Bearer ${params.token.trim()}`;
+    }
+
+    const response = await fetch(params.url, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(params.payload),
+      signal: controller.signal,
+    });
+
+    if (!response.ok) {
+      throw new AppError(
+        "PROVIDER_UNAVAILABLE",
+        `Execution runner returned status ${response.status}.`,
+        502,
+      );
+    }
+
+    const data = (await response.json()) as Partial<ExecutionResult> & {
+      previewUrl?: string | null;
+    };
+    const exitCode = typeof data.exitCode === "number" ? data.exitCode : 1;
+    const status =
+      data.status === "timed_out"
+        ? "timed_out"
+        : exitCode === 0
+          ? "passed"
+          : "failed";
+
+    return {
+      status,
+      exitCode,
+      stdout: String(data.stdout ?? ""),
+      stderr: String(data.stderr ?? ""),
+      durationMs:
+        typeof data.durationMs === "number"
+          ? data.durationMs
+          : Date.now() - start,
+      previewUrl: typeof data.previewUrl === "string" ? data.previewUrl : null,
+    };
+  } catch (err) {
+    if (err instanceof AppError) throw err;
+    throw new AppError(
+      "PROVIDER_UNAVAILABLE",
+      "Configured isolated execution runner is unreachable.",
+      503,
+    );
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * Isolated execution boundary.
  * Never executes arbitrary student code inside the Next.js web process.
@@ -34,62 +100,21 @@ export async function runInIsolatedSandbox(
   }
 
   const timeoutMs = Math.min(Math.max(req.timeoutMs ?? 10_000, 1_000), 15_000);
-  const { E2B_API_KEY, EXECUTION_RUNNER_URL } = getServerEnv();
+  const { E2B_API_KEY, EXECUTION_RUNNER_URL, EXECUTION_RUNNER_TOKEN } =
+    getServerEnv();
 
   // Option A: Dedicated remote isolated runner service (e.g. microVM / locked worker container)
   if (EXECUTION_RUNNER_URL) {
-    const start = Date.now();
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs + 2000);
-    try {
-      const response = await fetch(EXECUTION_RUNNER_URL, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          runtime: req.runtime,
-          code: req.code,
-          timeoutMs,
-        }),
-        signal: controller.signal,
-      });
-
-      if (!response.ok) {
-        throw new AppError(
-          "PROVIDER_UNAVAILABLE",
-          `Execution runner returned status ${response.status}.`,
-          502,
-        );
-      }
-
-      const data = (await response.json()) as Partial<ExecutionResult>;
-      const exitCode = typeof data.exitCode === "number" ? data.exitCode : 1;
-      const status =
-        data.status === "timed_out"
-          ? "timed_out"
-          : exitCode === 0
-            ? "passed"
-            : "failed";
-
-      return {
-        status,
-        exitCode,
-        stdout: String(data.stdout ?? ""),
-        stderr: String(data.stderr ?? ""),
-        durationMs:
-          typeof data.durationMs === "number"
-            ? data.durationMs
-            : Date.now() - start,
-      };
-    } catch (err) {
-      if (err instanceof AppError) throw err;
-      throw new AppError(
-        "PROVIDER_UNAVAILABLE",
-        "Configured isolated execution runner is unreachable.",
-        503,
-      );
-    } finally {
-      clearTimeout(timer);
-    }
+    return postToExecutionRunner({
+      url: EXECUTION_RUNNER_URL,
+      token: EXECUTION_RUNNER_TOKEN,
+      payload: {
+        runtime: req.runtime,
+        code: req.code,
+        timeoutMs,
+      },
+      timeoutMs,
+    });
   }
 
   // Option B: E2B Sandboxes REST API
@@ -239,66 +264,19 @@ export async function runIsolatedProjectCommand(
     getServerEnv();
 
   if (EXECUTION_RUNNER_URL) {
-    const start = Date.now();
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs + 2000);
-    try {
-      const headers: Record<string, string> = {
-        "Content-Type": "application/json",
-      };
-      if (EXECUTION_RUNNER_TOKEN?.trim()) {
-        headers.Authorization = `Bearer ${EXECUTION_RUNNER_TOKEN.trim()}`;
-      }
-      const response = await fetch(EXECUTION_RUNNER_URL, {
-        method: "POST",
-        headers,
-        body: JSON.stringify({
-          mode: "command",
-          runtime: req.runtime,
-          command: cleanCommand,
-          files: req.files.slice(0, 40),
-          timeoutMs,
-        }),
-        signal: controller.signal,
-      });
-
-      if (!response.ok) {
-        throw new AppError(
-          "PROVIDER_UNAVAILABLE",
-          `Cloud runner returned status ${response.status}.`,
-          502,
-        );
-      }
-
-      const data = (await response.json()) as Partial<ProjectCommandResult>;
-      const exitCode = typeof data.exitCode === "number" ? data.exitCode : 1;
-      return {
-        providerKind: "runner",
-        status:
-          data.status === "timed_out"
-            ? "timed_out"
-            : exitCode === 0
-              ? "passed"
-              : "failed",
-        exitCode,
-        stdout: String(data.stdout ?? ""),
-        stderr: String(data.stderr ?? ""),
-        durationMs:
-          typeof data.durationMs === "number"
-            ? data.durationMs
-            : Date.now() - start,
-        previewUrl: typeof data.previewUrl === "string" ? data.previewUrl : null,
-      };
-    } catch (err) {
-      if (err instanceof AppError) throw err;
-      throw new AppError(
-        "PROVIDER_UNAVAILABLE",
-        "Configured isolated cloud runner is unreachable.",
-        503,
-      );
-    } finally {
-      clearTimeout(timer);
-    }
+    const res = await postToExecutionRunner({
+      url: EXECUTION_RUNNER_URL,
+      token: EXECUTION_RUNNER_TOKEN,
+      payload: {
+        mode: "command",
+        runtime: req.runtime,
+        command: cleanCommand,
+        files: req.files.slice(0, 40),
+        timeoutMs,
+      },
+      timeoutMs,
+    });
+    return { providerKind: "runner", ...res };
   }
 
   if (E2B_API_KEY) {

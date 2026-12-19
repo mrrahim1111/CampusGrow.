@@ -6,6 +6,7 @@ import {
   getStudentProjectDetail,
   getStudentProjectFile,
   removeStudentProjectFile,
+  renameStudentProjectFile,
   saveStudentProjectFile,
 } from "@/server/services/project-service";
 
@@ -41,6 +42,19 @@ export async function PUT(
     const { projectId } = await context.params;
     const body = await req.json();
     const result = await saveStudentProjectFile(session.user.id, projectId, body);
+    return NextResponse.json(result);
+  });
+}
+
+export async function PATCH(
+  req: Request,
+  context: { params: Promise<{ projectId: string }> },
+) {
+  return handleApiRoute(async () => {
+    const session = await requireSession();
+    const { projectId } = await context.params;
+    const body = await req.json();
+    const result = await renameStudentProjectFile(session.user.id, projectId, body);
     return NextResponse.json(result);
   });
 }

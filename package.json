@@ -13,7 +13,8 @@
     "test:watch": "vitest",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "db:studio": "drizzle-kit studio"
+    "db:studio": "drizzle-kit studio",
+    "runner:start": "node services/execution-runner/server.mjs"
   },
   "dependencies": {
     "better-auth": "^1.7.30",

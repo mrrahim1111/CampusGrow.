@@ -17,5 +17,22 @@ services:
       timeout: 5s
       retries: 5
 
+  execution-runner:
+    build: ./services/execution-runner
+    container_name: campusgrow-execution-runner
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8787:8787"
+    environment:
+      PORT: "8787"
+      EXECUTION_RUNNER_TOKEN: ${EXECUTION_RUNNER_TOKEN:-}
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 64
+    mem_limit: 512m
+    cpus: "1.0"
+
 volumes:
   campusgrow_pgdata:

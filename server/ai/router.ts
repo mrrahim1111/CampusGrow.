@@ -15,6 +15,9 @@ import {
   callOllamaProvider,
   callOpenAiCompatibleProvider,
   discoverGeminiModels,
+  type EmbeddingResponse,
+  generateEmbeddingWithProvider,
+  streamTextWithProvider,
 } from "./providers";
 
 export interface ResolvedProviderCandidate {
@@ -403,4 +406,92 @@ export async function testAiProviderHealth(slug: AiProviderSlug): Promise<{
       discoveredModels: candidate.availableModels,
     };
   }
+}
+
+export async function routeAiEmbedding(
+  text: string,
+  options: { preferredProvider?: AiProviderSlug; modelId?: string } = {},
+): Promise<EmbeddingResponse> {
+  const candidates = await listConfiguredProviderCandidates("coding", true);
+  const embeddingOrder = candidates.filter((c) =>
+    ["gemini", "mistral", "openrouter", "nvidia", "ollama"].includes(c.slug),
+  );
+  const ordered = options.preferredProvider
+    ? [
+        ...embeddingOrder.filter((c) => c.slug === options.preferredProvider),
+        ...embeddingOrder.filter((c) => c.slug !== options.preferredProvider),
+      ]
+    : embeddingOrder;
+
+  if (ordered.length === 0) {
+    throw new AppError(
+      "PROVIDER_UNAVAILABLE",
+      "No embedding-capable AI provider is configured (supports Gemini, Mistral, OpenRouter, NVIDIA, or Ollama).",
+      503,
+    );
+  }
+
+  let lastError: unknown = null;
+  for (const candidate of ordered) {
+    try {
+      return await generateEmbeddingWithProvider({
+        providerSlug: candidate.slug,
+        baseUrl: candidate.baseUrl,
+        apiKey: candidate.apiKey,
+        text,
+        modelId: options.modelId,
+      });
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  if (lastError instanceof AppError) throw lastError;
+  throw new AppError("PROVIDER_UNAVAILABLE", "All embedding providers failed.", 502);
+}
+
+export async function* routeAiStream(
+  req: UnifiedAiRequest,
+  options: RouteOptions = {},
+): AsyncGenerator<{ providerSlug: AiProviderSlug; modelId: string; delta: string }, void, unknown> {
+  const candidates = await listConfiguredProviderCandidates(
+    options.taskType ?? "coding",
+    options.freeFirst ?? true,
+  );
+  if (candidates.length === 0) {
+    throw new AppError("PROVIDER_UNAVAILABLE", "No AI provider configured for streaming.", 503);
+  }
+
+  const ordered = options.preferredProvider
+    ? [
+        ...candidates.filter((c) => c.slug === options.preferredProvider),
+        ...candidates.filter((c) => c.slug !== options.preferredProvider),
+      ]
+    : candidates;
+
+  for (const candidate of ordered) {
+    const modelId =
+      options.preferredProvider === candidate.slug && options.preferredModel
+        ? options.preferredModel
+        : candidate.defaultModelId;
+    try {
+      if (["gemini", "groq", "openrouter", "mistral", "nvidia"].includes(candidate.slug)) {
+        for await (const delta of streamTextWithProvider({
+          providerSlug: candidate.slug,
+          baseUrl: candidate.baseUrl,
+          apiKey: candidate.apiKey,
+          modelId,
+          req,
+        })) {
+          yield { providerSlug: candidate.slug, modelId, delta };
+        }
+        return;
+      }
+      const res = await invokeProvider(candidate, modelId, req);
+      yield { providerSlug: res.providerSlug, modelId: res.modelId, delta: res.text };
+      return;
+    } catch {
+      // fall back cleanly to next provider
+    }
+  }
+  throw new AppError("PROVIDER_UNAVAILABLE", "All streaming AI providers failed.", 502);
 }

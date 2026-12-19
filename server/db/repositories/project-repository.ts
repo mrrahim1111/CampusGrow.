@@ -112,6 +112,7 @@ export async function updateOwnedProjectRecord(
     title?: string;
     description?: string;
     runtime?: "node22" | "python312";
+    archivedAt?: Date | null;
     status?:
       | "draft"
       | "queued"
@@ -134,6 +135,7 @@ export async function updateOwnedProjectRecord(
         ? { description: patch.description }
         : {}),
       ...(patch.runtime !== undefined ? { runtime: patch.runtime } : {}),
+      ...(patch.archivedAt !== undefined ? { archivedAt: patch.archivedAt } : {}),
       ...(patch.status !== undefined ? { status: patch.status } : {}),
       ...(patch.bumpVersion ? { version: sql`${projects.version} + 1` } : {}),
       updatedAt: new Date(),

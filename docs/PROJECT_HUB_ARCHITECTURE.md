@@ -44,16 +44,18 @@ All new keys are optional server-side variables documented with placeholders in 
 
 ## 6. Key API Routes
 - `GET /api/projects/stacks` — Universal stack catalog + live sandbox capabilities
-- `GET, POST /api/projects` & `GET, PATCH, DELETE /api/projects/[projectId]` — Project hub CRUD + workspace bundle
+- `GET, POST /api/projects` & `GET, PATCH, DELETE /api/projects/[projectId]` — Project hub CRUD, archive/restore, & workspace bundle
+- `POST /api/projects/[projectId]/duplicate` — Clone an existing project and all stored files into a fresh copy
+- `GET, PUT, PATCH, DELETE /api/projects/[projectId]/files` — Read, upsert, rename (`PATCH`), or delete project files in S3/database storage
 - `POST /api/projects/[projectId]/architecture` — Generate & approve architecture blueprints
-- `GET, POST /api/projects/[projectId]/agents` — List & invoke 11 specialist AI agents
+- `GET, POST /api/projects/[projectId]/agents` — List & invoke 11 specialist AI agents (supports `?stream=1` SSE mode)
 - `POST /api/projects/[projectId]/terminal` — Isolated container command execution
 - `POST /api/projects/[projectId]/tests` — Automated test runner + optional Debugging Agent diagnostics
 - `GET, POST /api/projects/[projectId]/versions` — Snapshots, line diffs, and rollback
 - `POST /api/projects/[projectId]/git` — GitHub repository sync
 - `GET, POST /api/projects/[projectId]/deploy` — Target readiness, config prep, and Vercel deploy
 - `GET /api/projects/[projectId]/preview` — Live runner URL or sandboxed static bundle preview
-- `GET /api/ai/models` — Configured student-selectable providers & token usage
+- `GET /api/ai/models` — Configured student-selectable providers & token usage (`routeAiStream` & `routeAiEmbedding` adapters included)
 - `GET, PATCH, POST /api/admin/providers` — Admin encrypted key management & provider health tests
 
 ---

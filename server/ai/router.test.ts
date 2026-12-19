@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { decryptProviderSecret, encryptProviderSecret, maskSecret } from "./crypto";
-import { listConfiguredProviderCandidates, routeAiRequest } from "./router";
+import {
+  listConfiguredProviderCandidates,
+  routeAiEmbedding,
+  routeAiRequest,
+  routeAiStream,
+} from "./router";
 
 describe("AI provider credential encryption", () => {
   it("encrypts and decrypts API keys symmetrically with masking", () => {
@@ -67,5 +72,51 @@ describe("Free-first AI Model Router", () => {
     expect(res.providerSlug).toBe("groq");
     expect(res.text).toBe("Groq fallback succeeded");
     expect(res.tokenCount).toBe(15);
+  });
+
+  it("streams chunks via routeAiStream and generates embeddings via routeAiEmbedding", async () => {
+    process.env.GEMINI_API_KEY = "gem-stream-test-key";
+    delete process.env.GROQ_API_KEY;
+    delete process.env.OPENROUTER_API_KEY;
+
+    const sseBody = new ReadableStream({
+      start(controller) {
+        controller.enqueue(
+          new TextEncoder().encode(
+            'data: {"candidates":[{"content":{"parts":[{"text":"Hello "}]}}]}\n\ndata: {"candidates":[{"content":{"parts":[{"text":"World"}]}}]}\n\n',
+          ),
+        );
+        controller.close();
+      },
+    });
+
+    const fetchMock = vi.fn(async (input: string | URL) => {
+      const url = String(input);
+      if (url.includes(":streamGenerateContent")) {
+        return new Response(sseBody, { status: 200 });
+      }
+      if (url.includes(":embedContent")) {
+        return new Response(
+          JSON.stringify({ embedding: { values: [0.1, 0.2, 0.3] } }),
+          { status: 200 },
+        );
+      }
+      return new Response("Not found", { status: 404 });
+    });
+
+    vi.stubGlobal("fetch", fetchMock);
+
+    const chunks: string[] = [];
+    for await (const part of routeAiStream({
+      systemInstruction: "Stream concisely",
+      messages: [{ role: "user", content: "Hi" }],
+    })) {
+      chunks.push(part.delta);
+    }
+    expect(chunks.join("")).toBe("Hello World");
+
+    const emb = await routeAiEmbedding("CampusGrow Project Hub");
+    expect(emb.providerSlug).toBe("gemini");
+    expect(emb.vector).toEqual([0.1, 0.2, 0.3]);
   });
 });

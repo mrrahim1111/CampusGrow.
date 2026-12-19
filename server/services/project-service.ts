@@ -3,6 +3,7 @@ import {
   executionRunSchema,
   generationJobActionSchema,
   projectCreateSchema,
+  projectFileRenameSchema,
   projectFileUpsertSchema,
   projectGenerateSchema,
   projectUpdateSchema,
@@ -138,8 +139,12 @@ export async function updateStudentProject(
     );
   }
 
+  const { archived, ...rest } = parsed.data;
   const updated = await updateOwnedProjectRecord(userId, projectId, {
-    ...parsed.data,
+    ...rest,
+    ...(archived !== undefined
+      ? { archivedAt: archived ? new Date() : null }
+      : {}),
     bumpVersion: true,
   });
   if (!updated) {
@@ -243,6 +248,106 @@ export async function removeStudentProjectFile(
   await deletePrivateProjectFile(deleted.storageKey);
   await updateOwnedProjectRecord(userId, projectId, { bumpVersion: true });
   return deleted;
+}
+
+export async function renameStudentProjectFile(
+  userId: string,
+  projectId: string,
+  input: unknown,
+) {
+  const parsed = projectFileRenameSchema.safeParse(input);
+  if (!parsed.success) {
+    throw new AppError(
+      "BAD_REQUEST",
+      parsed.error.issues[0]?.message ?? "Invalid rename payload.",
+      400,
+    );
+  }
+
+  const fromPath = normalizeProjectFilePath(parsed.data.fromPath);
+  const toPath = normalizeProjectFilePath(parsed.data.toPath);
+  if (fromPath === toPath) {
+    throw new AppError("BAD_REQUEST", "New file path matches existing path.", 400);
+  }
+
+  const existing = await findOwnedProjectFile(userId, projectId, fromPath);
+  if (!existing) {
+    throw new AppError("NOT_FOUND", "Source file not found.", 404);
+  }
+
+  const collision = await findOwnedProjectFile(userId, projectId, toPath);
+  if (collision) {
+    throw new AppError("CONFLICT", `A file already exists at "${toPath}".`, 409);
+  }
+
+  const content =
+    (await readPrivateProjectFile(existing.storageKey)) ?? existing.contentText ?? "";
+
+  const stored = await putPrivateProjectFile({
+    userId,
+    projectId,
+    filePath: toPath,
+    content,
+  });
+
+  const saved = await upsertProjectFileRecord({
+    projectId,
+    userId,
+    path: stored.normalizedPath,
+    mimeType: stored.mimeType,
+    storageKey: stored.storageKey,
+    contentText: content,
+    sizeBytes: stored.sizeBytes,
+    sha256: stored.sha256,
+  });
+
+  await deleteOwnedProjectFileRecord(userId, projectId, fromPath);
+  await deletePrivateProjectFile(existing.storageKey);
+  const updatedProject = await updateOwnedProjectRecord(userId, projectId, {
+    bumpVersion: true,
+  });
+
+  return { file: saved, fromPath, toPath: stored.normalizedPath, project: updatedProject };
+}
+
+export async function duplicateStudentProject(userId: string, projectId: string) {
+  const detail = await getOwnedProjectDetails(userId, projectId);
+  if (!detail) {
+    throw new AppError("NOT_FOUND", "Project not found.", 404);
+  }
+
+  const runtime =
+    detail.project.runtime === "python312" ? "python312" : "node22";
+  const cloned = await createProjectRecord({
+    userId,
+    title: `${detail.project.title} (Copy)`.slice(0, 120),
+    description: detail.project.description,
+    templateSlug: detail.project.templateSlug ?? undefined,
+    runtime,
+  });
+
+  for (const sourceFile of detail.files) {
+    const content =
+      (await readPrivateProjectFile(sourceFile.storageKey)) ?? "";
+    const stored = await putPrivateProjectFile({
+      userId,
+      projectId: cloned.id,
+      filePath: sourceFile.path,
+      content,
+    });
+    await upsertProjectFileRecord({
+      projectId: cloned.id,
+      userId,
+      path: stored.normalizedPath,
+      mimeType: stored.mimeType,
+      storageKey: stored.storageKey,
+      contentText: content,
+      sizeBytes: stored.sizeBytes,
+      sha256: stored.sha256,
+    });
+  }
+
+  return cloned;
 }
 
 async function executeGenerationJob(params: {

@@ -63,16 +63,62 @@ export async function POST(
       );
     }
 
-    const res = await invokeProjectAgentTask({
-      userId: session.user.id,
-      projectId,
-      agentRole: parsed.data.agentRole as AgentRole,
-      instruction: parsed.data.instruction,
-      preferredProvider: parsed.data.preferredProvider,
-      preferredModel: parsed.data.preferredModel,
-      applyFiles: parsed.data.applyFiles,
+    const { searchParams } = new URL(req.url);
+    const wantsStream = searchParams.get("stream") === "1";
+
+    if (!wantsStream) {
+      const res = await invokeProjectAgentTask({
+        userId: session.user.id,
+        projectId,
+        agentRole: parsed.data.agentRole as AgentRole,
+        instruction: parsed.data.instruction,
+        preferredProvider: parsed.data.preferredProvider,
+        preferredModel: parsed.data.preferredModel,
+        applyFiles: parsed.data.applyFiles,
+      });
+
+      return NextResponse.json(res);
+    }
+
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream({
+      async start(controller) {
+        const pushEvent = (event: string, data: unknown) => {
+          controller.enqueue(
+            encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`),
+          );
+        };
+        try {
+          pushEvent("status", {
+            phase: "running",
+            agentRole: parsed.data.agentRole,
+          });
+          const res = await invokeProjectAgentTask({
+            userId: session.user.id,
+            projectId,
+            agentRole: parsed.data.agentRole as AgentRole,
+            instruction: parsed.data.instruction,
+            preferredProvider: parsed.data.preferredProvider,
+            preferredModel: parsed.data.preferredModel,
+            applyFiles: parsed.data.applyFiles,
+          });
+          pushEvent("result", res);
+          controller.close();
+        } catch (err) {
+          pushEvent("error", {
+            message: err instanceof Error ? err.message : "Agent execution failed.",
+          });
+          controller.close();
+        }
+      },
     });
 
-    return NextResponse.json(res);
+    return new NextResponse(stream, {
+      headers: {
+        "Content-Type": "text/event-stream; charset=utf-8",
+        "Cache-Control": "no-cache, no-transform",
+        Connection: "keep-alive",
+      },
+    });
   });
 }
