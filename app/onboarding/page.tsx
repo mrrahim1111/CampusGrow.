@@ -199,7 +199,7 @@ export default function OnboardingPage() {
   return (
     <div className="min-h-screen bg-[var(--cg-background)] text-[var(--cg-text)]">
       <FloatingNav authenticated />
-      <main className="mx-auto max-w-4xl px-4 py-10">
+      <main className="mx-auto w-full max-w-md px-4 pb-12 pt-4">
         <div className="mb-6 flex items-center justify-between">
           <div>
             <p className="text-xs font-semibold uppercase tracking-wide text-[var(--cg-primary)]">
@@ -492,7 +492,7 @@ export default function OnboardingPage() {
                 </button>
 
                 {suggestions.length > 0 && (
-                  <div className="mt-4 grid gap-3 md:grid-cols-3">
+                  <div className="mt-4 grid grid-cols-1 gap-3">
                     {suggestions.map((s) => (
                       <div
                         key={s.roleSlug}

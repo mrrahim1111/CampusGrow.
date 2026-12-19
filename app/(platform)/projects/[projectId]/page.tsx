@@ -495,7 +495,7 @@ export default function ProjectDetailPage() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col gap-5">
+    <div className="mx-auto flex w-full max-w-md flex-col gap-5">
       <div className="flex items-center justify-between">
         <Link
           href="/studio"
@@ -595,7 +595,7 @@ export default function ProjectDetailPage() {
           </form>
         )}
 
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-[230px_1fr]">
+        <div className="flex flex-col gap-3">
           <div className="flex flex-col gap-2 rounded-xl border border-[var(--cg-border)] bg-[var(--cg-background)] p-2">
             <div className="max-h-72 overflow-y-auto">
               {fileTree.length === 0 ? (

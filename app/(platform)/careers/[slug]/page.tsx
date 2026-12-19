@@ -221,7 +221,7 @@ export default function CareerProfileDetailPage() {
           </div>
         </div>
 
-        <div className="mt-6 grid gap-4 border-t border-[var(--cg-border)] pt-6 md:grid-cols-3">
+        <div className="mt-6 grid grid-cols-1 gap-4 border-t border-[var(--cg-border)] pt-6">
           <div>
             <h2 className="text-xs font-semibold uppercase text-[var(--cg-primary)]">
               What Professionals Do
@@ -255,7 +255,7 @@ export default function CareerProfileDetailPage() {
           </div>
         </div>
 
-        <div className="mt-5 grid gap-4 md:grid-cols-3">
+        <div className="mt-5 grid grid-cols-1 gap-4">
           <div>
             <h2 className="text-xs font-semibold uppercase text-[var(--cg-primary)]">
               Required Skills
@@ -403,7 +403,7 @@ export default function CareerProfileDetailPage() {
       {projects.length > 0 && (
         <section className="rounded-3xl border border-[var(--cg-border)] bg-[var(--cg-surface)] p-6 shadow-sm">
           <h2 className="text-lg font-semibold">Role Proficiency Projects</h2>
-          <div className="mt-4 grid gap-4 md:grid-cols-2">
+          <div className="mt-4 grid grid-cols-1 gap-3">
             {projects.map((p) => (
               <div
                 key={p.id}

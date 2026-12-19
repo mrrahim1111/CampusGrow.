@@ -161,31 +161,33 @@ export default function LessonReaderPage() {
         Back to Learning Hub
       </Link>
 
-      <div className="grid gap-6 lg:grid-cols-[230px_1fr_230px]">
-        <aside className="hidden rounded-3xl border border-[var(--cg-border)] bg-[var(--cg-surface)] p-4 shadow-sm lg:block">
-          <p className="text-xs font-semibold uppercase tracking-wide text-[var(--cg-primary)]">
-            {lesson.moduleTitle ?? "Module"}
-          </p>
-          <ul className="mt-3 space-y-1.5 text-xs">
-            {siblings.map((sib) => (
-              <li key={sib.id}>
-                <Link
-                  href={`/lessons/${sib.id}`}
-                  className={`block rounded-xl px-3 py-2 transition-colors ${
-                    sib.id === lesson.id
-                      ? "bg-[var(--cg-surface-muted)] font-semibold text-[var(--cg-primary)]"
-                      : "text-[var(--cg-text-muted)] hover:bg-[var(--cg-surface-muted)]/60 hover:text-[var(--cg-text)]"
-                  }`}
-                >
-                  {sib.title}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </aside>
+      <div className="flex flex-col gap-5">
+        {siblings.length > 1 && (
+          <aside className="rounded-2xl border border-[var(--cg-border)] bg-[var(--cg-surface)] p-4 shadow-sm">
+            <p className="text-xs font-semibold uppercase tracking-wide text-[var(--cg-primary)]">
+              {lesson.moduleTitle ?? "Module"}
+            </p>
+            <ul className="mt-2.5 flex flex-wrap gap-1.5 text-xs">
+              {siblings.map((sib) => (
+                <li key={sib.id}>
+                  <Link
+                    href={`/lessons/${sib.id}`}
+                    className={`block rounded-full px-3 py-1.5 transition-colors ${
+                      sib.id === lesson.id
+                        ? "bg-[var(--cg-mint-glow)] font-semibold text-[var(--cg-on-mint)]"
+                        : "border border-[var(--cg-border)] text-[var(--cg-text-muted)] hover:text-[var(--cg-text)]"
+                    }`}
+                  >
+                    {sib.title}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </aside>
+        )}
 
         <div className="space-y-6">
-          <article className="space-y-6 rounded-3xl border border-[var(--cg-border)] bg-[var(--cg-surface)] p-6 shadow-sm md:p-10">
+          <article className="space-y-6 rounded-3xl border border-[var(--cg-border)] bg-[var(--cg-surface)] p-5 shadow-sm">
             <header className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <span className="text-xs font-semibold uppercase tracking-wide text-[var(--cg-primary)]">
