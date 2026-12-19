@@ -31,3 +31,16 @@ npm-debug.log*
 
 # TypeScript incremental cache
 *.tsbuildinfo
+
+# Android APK build & signing secrets
+*.apk
+*.aab
+*.jks
+*.keystore
+android/keystore/
+android/keystore.properties
+android/local.properties
+android/.gradle/
+android/build/
+android/app/build/
+releases/

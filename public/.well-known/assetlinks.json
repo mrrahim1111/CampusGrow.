@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.campusgrow.mobile",
+      "sha256_cert_fingerprints": [
+        "F8:43:4B:CC:2E:E7:22:6C:20:38:C1:19:1A:01:FA:FA:FE:2C:0E:09:A9:7D:C5:72:39:21:91:0E:DD:64:54:F2"
+      ]
+    }
+  }
+]
