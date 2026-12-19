@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   ChevronDown,
@@ -148,6 +148,11 @@ export default function ProjectDetailPage() {
   const [running, setRunning] = useState(false);
 
   const [refreshTick, setRefreshTick] = useState(0);
+  const selectedPathRef = useRef<string>("");
+
+  useEffect(() => {
+    selectedPathRef.current = selectedPath;
+  }, [selectedPath]);
 
   const loadFile = useCallback(
     async (filePath: string) => {
@@ -174,16 +179,27 @@ export default function ProjectDetailPage() {
       .then((res) => {
         if (!active) return;
         setDetail(res);
-        const firstFile = res.files.find(
-          (f) => !f.path.endsWith("/.gitkeep") && f.path !== ".gitkeep",
-        );
-        if (firstFile) {
+        const currentSelected = selectedPathRef.current;
+        const targetFile =
+          (currentSelected
+            ? res.files.find(
+                (f) =>
+                  f.path === currentSelected &&
+                  !f.path.endsWith("/.gitkeep") &&
+                  f.path !== ".gitkeep",
+              )
+            : undefined) ??
+          res.files.find(
+            (f) => !f.path.endsWith("/.gitkeep") && f.path !== ".gitkeep",
+          );
+        if (targetFile) {
           void apiFetch<{ content: string }>(
-            `/api/projects/${params.projectId}/files?path=${encodeURIComponent(firstFile.path)}`,
+            `/api/projects/${params.projectId}/files?path=${encodeURIComponent(targetFile.path)}`,
           )
             .then((fileRes) => {
               if (!active) return;
-              setSelectedPath(firstFile.path);
+              selectedPathRef.current = targetFile.path;
+              setSelectedPath(targetFile.path);
               setFileContent(fileRes.content);
             })
             .catch(() => {});
@@ -238,6 +254,7 @@ export default function ProjectDetailPage() {
         body: JSON.stringify({ path: cleaned, content: "" }),
       });
       setNewFilePath("");
+      selectedPathRef.current = cleaned;
       setSelectedPath(cleaned);
       setFileContent("");
       setNotice(`Created ${cleaned} in Workspace`);

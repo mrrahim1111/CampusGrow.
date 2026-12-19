@@ -31,6 +31,7 @@ const serverEnvSchema = z.object({
   MICROSOFT_CLIENT_ID: z.string().optional(),
   MICROSOFT_CLIENT_SECRET: z.string().optional(),
   GEMINI_API_KEY: z.string().optional(),
+  GEMINI_MODEL: z.string().optional(),
   OLLAMA_BASE_URL: optionalUrl,
   OLLAMA_MODEL: z.string().optional(),
   E2B_API_KEY: z.string().optional(),

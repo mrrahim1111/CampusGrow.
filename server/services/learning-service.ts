@@ -105,7 +105,7 @@ export async function getCurriculumCatalog() {
   }));
 }
 
-export async function getLessonForStudent(lessonId: string) {
+export async function getLessonForStudent(lessonId: string, userId?: string) {
   const found = await findLessonWithPublishedVersion(lessonId);
   if (!found) {
     throw new AppError("NOT_FOUND", "Lesson not found.", 404);
@@ -113,7 +113,7 @@ export async function getLessonForStudent(lessonId: string) {
 
   const { lesson, version } = found;
   const db = getDb();
-  const [resources, modRow, siblingLessons] = await Promise.all([
+  const [resources, modRow, siblingLessons, progressRows] = await Promise.all([
     db
       .select()
       .from(lessonResources)
@@ -130,7 +130,10 @@ export async function getLessonForStudent(lessonId: string) {
       .from(lessons)
       .where(eq(lessons.moduleId, lesson.moduleId))
       .orderBy(asc(lessons.sortOrder)),
+    userId ? listUserLessonProgress(userId) : Promise.resolve([]),
   ]);
+
+  const progressRow = progressRows.find((p) => p.lessonId === lesson.id);
 
   return {
     id: lesson.id,
@@ -140,6 +143,7 @@ export async function getLessonForStudent(lessonId: string) {
     title: lesson.title,
     versionId: version.id,
     versionNumber: version.versionNumber,
+    completed: progressRow?.status === "completed",
     resources,
     siblingLessons,
     content: {

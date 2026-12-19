@@ -30,20 +30,97 @@ export type GeneratedProjectPayload = z.infer<
   typeof generatedProjectPayloadSchema
 >;
 
-async function callGemini(
-  apiKey: string,
-  req: AiGenerateRequest,
-  jsonMode = false,
-): Promise<AiGenerateResponse> {
-  const modelId = "gemini-2.5-flash";
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent?key=${encodeURIComponent(apiKey)}`;
+const DEFAULT_GEMINI_MODELS = [
+  "gemini-2.5-flash",
+  "gemini-2.0-flash",
+  "gemini-2.5-flash-lite",
+] as const;
 
+const EXCLUDED_GEMINI_MODEL_RE =
+  /embedding|imagen|veo|tts|aqa|bisheng|robotics|computer-use|audio|live|image-generation|deep-research/i;
+
+let cachedGeminiModel: { keyPrefix: string; modelId: string } | null = null;
+
+function scoreGeminiModel(modelId: string): number {
+  let score = 0;
+  if (modelId.startsWith("gemini-")) score += 100;
+  if (modelId.includes("flash")) score += 50;
+  if (modelId.includes("hydrogen")) score += 45;
+  if (modelId.includes("neon")) score += 40;
+  if (modelId.includes("pro")) score += 20;
+  if (modelId.includes("lite")) score -= 10;
+  if (modelId.includes("preview")) score -= 15;
+  if (modelId.includes("exp")) score -= 25;
+  if (modelId.includes("thinking")) score -= 20;
+  if (modelId.includes("image")) score -= 60;
+  if (/-\d{3,}$/.test(modelId) || /-\d{2}-\d{2}$/.test(modelId)) score -= 5;
+
+  const versionMatch = modelId.match(/gemini-(\d+)(?:\.(\d+))?/);
+  if (versionMatch) {
+    const major = Number(versionMatch[1] ?? 0);
+    const minor = Number(versionMatch[2] ?? 0);
+    score += major * 10 + minor;
+  }
+
+  return score;
+}
+
+export function selectGeminiCandidateModels(
+  models: Array<{ name?: string; supportedGenerationMethods?: string[] }>,
+  excludeModelId?: string,
+): string[] {
+  const names = models
+    .filter(
+      (m) =>
+        typeof m.name === "string" &&
+        (m.supportedGenerationMethods ?? []).includes("generateContent"),
+    )
+    .map((m) => m.name!.replace(/^models\//, "").trim())
+    .filter(
+      (id) =>
+        id.length > 0 &&
+        id !== excludeModelId &&
+        !EXCLUDED_GEMINI_MODEL_RE.test(id),
+    );
+
+  const unique = Array.from(new Set(names));
+  unique.sort((a, b) => scoreGeminiModel(b) - scoreGeminiModel(a));
+  return unique;
+}
+
+async function discoverGeminiModels(
+  apiKey: string,
+  excludeModelId?: string,
+): Promise<string[]> {
+  try {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`,
+    );
+    if (!res.ok) {
+      return [];
+    }
+    const payload = (await res.json()) as {
+      models?: Array<{ name?: string; supportedGenerationMethods?: string[] }>;
+    };
+    return selectGeminiCandidateModels(payload.models ?? [], excludeModelId);
+  } catch {
+    return [];
+  }
+}
+
+async function postGeminiGenerateContent(
+  apiKey: string,
+  modelId: string,
+  req: AiGenerateRequest,
+  jsonMode: boolean,
+): Promise<Response> {
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(apiKey)}`;
   const contents = req.messages.map((m) => ({
     role: m.role === "assistant" ? "model" : "user",
     parts: [{ text: m.content }],
   }));
 
-  const response = await fetch(endpoint, {
+  return fetch(endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -54,14 +131,69 @@ async function callGemini(
         : {}),
     }),
   });
+}
+
+async function callGemini(
+  apiKey: string,
+  req: AiGenerateRequest,
+  jsonMode = false,
+): Promise<AiGenerateResponse> {
+  const cleanKey = apiKey.trim();
+  const keyPrefix = cleanKey.slice(0, 8);
+  const envModel = getServerEnv().GEMINI_MODEL?.trim();
+  const initialModel =
+    envModel && envModel.length > 0
+      ? envModel
+      : cachedGeminiModel?.keyPrefix === keyPrefix
+        ? cachedGeminiModel.modelId
+        : DEFAULT_GEMINI_MODELS[0];
+
+  let usedModelId = initialModel;
+  let response = await postGeminiGenerateContent(
+    cleanKey,
+    initialModel,
+    req,
+    jsonMode,
+  );
+
+  // If the primary model returns 404 (deprecated or not enabled for this API key),
+  // query Gemini's live model registry and retry with the highest-ranked fallback.
+  if (response.status === 404) {
+    const discovered = await discoverGeminiModels(cleanKey, initialModel);
+    const fallbacks = Array.from(
+      new Set([
+        ...discovered,
+        ...DEFAULT_GEMINI_MODELS.filter((m) => m !== initialModel),
+      ]),
+    ).slice(0, 4);
+
+    for (const candidate of fallbacks) {
+      usedModelId = candidate;
+      response = await postGeminiGenerateContent(
+        cleanKey,
+        candidate,
+        req,
+        jsonMode,
+      );
+      if (response.ok || response.status !== 404) {
+        break;
+      }
+    }
+  }
 
   if (!response.ok) {
+    const detail = await response.text().catch(() => "");
+    console.error(
+      `[ai-adapter] Gemini ${usedModelId} failed with status ${response.status}: ${detail.slice(0, 300)}`,
+    );
     throw new AppError(
       "PROVIDER_UNAVAILABLE",
       `AI provider returned status ${response.status}.`,
       502,
     );
   }
+
+  cachedGeminiModel = { keyPrefix, modelId: usedModelId };
 
   const data = (await response.json()) as {
     candidates?: Array<{
@@ -86,7 +218,7 @@ async function callGemini(
 
   return {
     text,
-    modelId,
+    modelId: usedModelId,
     tokenCount: data.usageMetadata?.totalTokenCount ?? 0,
   };
 }

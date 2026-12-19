@@ -8,9 +8,9 @@ export async function GET(
   context: { params: Promise<{ lessonId: string }> },
 ) {
   return handleApiRoute(async () => {
-    await requireSession();
+    const session = await requireSession();
     const { lessonId } = await context.params;
-    const lesson = await getLessonForStudent(lessonId);
+    const lesson = await getLessonForStudent(lessonId, session.user.id);
     return NextResponse.json({ lesson });
   });
 }

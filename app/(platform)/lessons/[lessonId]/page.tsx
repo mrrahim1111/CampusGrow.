@@ -20,6 +20,7 @@ interface LessonData {
   moduleTitle?: string;
   title: string;
   versionNumber: number;
+  completed?: boolean;
   resources?: LessonResourceItem[];
   siblingLessons?: Array<{ id: string; title: string; slug: string }>;
   content: {
@@ -75,7 +76,11 @@ export default function LessonReaderPage() {
     let active = true;
     apiFetch<{ lesson: LessonData }>(`/api/lessons/${lessonId}`)
       .then((res) => {
-        if (active) setLesson(res.lesson);
+        if (!active) return;
+        setLesson(res.lesson);
+        if (res.lesson.completed) {
+          setProgressSaved(true);
+        }
       })
       .catch((err) => {
         if (active) {
@@ -345,9 +350,21 @@ export default function LessonReaderPage() {
               <button
                 type="button"
                 onClick={markCompleted}
-                className="rounded-xl border border-[var(--cg-border)] px-4 py-2 text-sm font-medium hover:bg-[var(--cg-surface-muted)]"
+                disabled={progressSaved}
+                className={
+                  progressSaved
+                    ? "inline-flex items-center gap-1.5 rounded-xl bg-[var(--cg-mint-glow)] px-4 py-2 text-sm font-semibold text-[var(--cg-on-mint)]"
+                    : "rounded-xl border border-[var(--cg-border)] px-4 py-2 text-sm font-medium hover:bg-[var(--cg-surface-muted)]"
+                }
               >
-                Mark Lesson Completed
+                {progressSaved ? (
+                  <>
+                    <Check className="h-4 w-4" aria-hidden="true" />
+                    Completed
+                  </>
+                ) : (
+                  "Mark Lesson Completed"
+                )}
               </button>
             </div>
           </article>

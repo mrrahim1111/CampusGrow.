@@ -453,12 +453,12 @@ export default function ProfilePage() {
             </div>
             <h3 className="font-title text-sm font-semibold text-[var(--cg-text)]">
               {stats.assessmentAttemptsCount > 0
-                ? `${stats.assessmentAttemptsCount} Assessments`
+                ? `${stats.assessmentAttemptsCount} ${stats.assessmentAttemptsCount === 1 ? "Assessment" : "Assessments"}`
                 : "Ready for First Quiz"}
             </h3>
             <p className="font-body text-xs text-[var(--cg-text-muted)]">
               {stats.completedLessons > 0
-                ? `${stats.completedLessons} lessons verified`
+                ? `${stats.completedLessons} ${stats.completedLessons === 1 ? "lesson" : "lessons"} verified`
                 : "Complete a lesson to earn verified points"}
             </p>
           </article>
