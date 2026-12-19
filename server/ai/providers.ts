@@ -386,7 +386,7 @@ export async function callGeminiProvider(
   let usedModelId = initialModel;
   let response = await postGeminiGenerateContent(cleanKey, initialModel, req);
 
-  if (response.status === 404) {
+  if (response.status === 404 || response.status === 429 || response.status >= 500) {
     const discovered = await discoverGeminiModels(cleanKey, initialModel);
     const fallbacks = Array.from(
       new Set([
@@ -398,7 +398,12 @@ export async function callGeminiProvider(
     for (const candidate of fallbacks) {
       usedModelId = candidate;
       response = await postGeminiGenerateContent(cleanKey, candidate, req);
-      if (response.ok || response.status !== 404) {
+      if (
+        response.ok ||
+        (response.status !== 404 &&
+          response.status !== 429 &&
+          response.status < 500)
+      ) {
         break;
       }
     }

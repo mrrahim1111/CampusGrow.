@@ -884,6 +884,9 @@ function ProjectWorkspaceContent() {
                 />
               </div>
               <p className="font-body text-xs text-[var(--cg-text-muted)]">
+                {tasks.length > 0
+                  ? `${completedTasks}/${tasks.length} planned tasks completed · `
+                  : ""}
                 {detail.project.description || "Integrated workspace ready for AI and manual development."}
               </p>
             </article>
@@ -1534,7 +1537,7 @@ function ProjectWorkspaceContent() {
               ))}
             </div>
 
-            {previewLoading ? (
+            {previewLoading || previewData === null ? (
               <StatusBanner variant="loading" title="Loading workspace preview..." />
             ) : previewData?.mode === "static_bundle" && previewData.srcDoc ? (
               <div className="flex justify-center rounded-2xl border border-[var(--cg-border)] bg-[var(--cg-surface-muted)] p-2">
