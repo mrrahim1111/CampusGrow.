@@ -45,11 +45,20 @@ function createAuth() {
     };
   }
 
+  const vercelOrigins = [
+    env.VERCEL_PROJECT_PRODUCTION_URL,
+    env.VERCEL_BRANCH_URL,
+    env.VERCEL_URL,
+  ]
+    .filter((host): host is string => Boolean(host?.trim()))
+    .map((host) => `https://${host.replace(/^https?:\/\//, "").replace(/\/+$/, "")}`);
+
   const staticOrigins = Array.from(
     new Set(
       [
         env.BETTER_AUTH_URL,
         env.NEXT_PUBLIC_APP_URL,
+        ...vercelOrigins,
         "http://localhost:3000",
         "http://127.0.0.1:3000",
         "https://localhost:3000",
@@ -68,7 +77,7 @@ function createAuth() {
       },
     }),
     secret: env.BETTER_AUTH_SECRET,
-    baseURL: env.BETTER_AUTH_URL ?? env.NEXT_PUBLIC_APP_URL,
+    baseURL: env.BETTER_AUTH_URL ?? env.NEXT_PUBLIC_APP_URL ?? vercelOrigins[0],
     trustedOrigins: (request) => {
       if (!request) {
         return staticOrigins;

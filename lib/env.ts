@@ -21,6 +21,9 @@ const serverEnvSchema = z.object({
     z.string().min(16).optional(),
   ),
   BETTER_AUTH_URL: optionalUrl,
+  VERCEL_URL: z.string().optional(),
+  VERCEL_BRANCH_URL: z.string().optional(),
+  VERCEL_PROJECT_PRODUCTION_URL: z.string().optional(),
   GOOGLE_CLIENT_ID: z.string().optional(),
   GOOGLE_CLIENT_SECRET: z.string().optional(),
   GITHUB_CLIENT_ID: z.string().optional(),
@@ -70,6 +73,10 @@ export function getServerEnv(): ServerEnv {
 }
 
 export interface ProviderReadiness {
+  coreEnv: {
+    databaseUrlConfigured: boolean;
+    authSecretConfigured: boolean;
+  };
   aiMentor: {
     configured: boolean;
     gemini: boolean;
@@ -114,6 +121,10 @@ export function getProviderReadiness(env: ServerEnv = getServerEnv()): ProviderR
   );
 
   return {
+    coreEnv: {
+      databaseUrlConfigured: Boolean(env.DATABASE_URL?.trim()),
+      authSecretConfigured: Boolean(env.BETTER_AUTH_SECRET?.trim()),
+    },
     aiMentor: {
       configured: gemini || ollama,
       gemini,

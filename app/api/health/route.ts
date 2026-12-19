@@ -13,12 +13,14 @@ export async function GET() {
     database = "error";
   }
 
+  const providers = getProviderReadiness();
   return NextResponse.json(
     {
       status: database === "connected" ? "ok" : "degraded",
       service: "campusgrow",
       database,
-      providers: getProviderReadiness(),
+      coreEnv: providers.coreEnv,
+      providers,
       timestamp: new Date().toISOString(),
     },
     { status: database === "connected" ? 200 : 503 },

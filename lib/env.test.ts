@@ -8,6 +8,10 @@ describe("getProviderReadiness", () => {
       CAMPUSGROW_STORAGE_DIR: ".campusgrow-storage",
     });
 
+    expect(readiness.coreEnv).toEqual({
+      databaseUrlConfigured: false,
+      authSecretConfigured: false,
+    });
     expect(readiness.aiMentor).toEqual({
       configured: false,
       gemini: false,
@@ -37,6 +41,8 @@ describe("getProviderReadiness", () => {
   it("detects configured AI, OAuth, execution, and S3 providers without exposing values", () => {
     const readiness = getProviderReadiness({
       NODE_ENV: "production",
+      DATABASE_URL: "postgresql://user:pass@db.example.com:6543/postgres",
+      BETTER_AUTH_SECRET: "1234567890123456",
       GEMINI_API_KEY: "test-key",
       E2B_API_KEY: "e2b-key",
       GOOGLE_CLIENT_ID: "cid",
@@ -47,6 +53,10 @@ describe("getProviderReadiness", () => {
       STORAGE_SECRET_ACCESS_KEY: "sk",
     });
 
+    expect(readiness.coreEnv).toEqual({
+      databaseUrlConfigured: true,
+      authSecretConfigured: true,
+    });
     expect(readiness.aiMentor).toEqual({
       configured: true,
       gemini: true,

@@ -23,9 +23,11 @@ export function getDb() {
     client = postgres(DATABASE_URL, {
       // Required when connecting through Supabase/PgBouncer transaction poolers (port 6543).
       prepare: false,
+      fetch_types: false,
+      max_pipeline: 1,
       max: NODE_ENV === "production" ? 10 : 5,
       idle_timeout: 20,
-      connect_timeout: 10,
+      connect_timeout: 15,
       ...(shouldRequireSsl(DATABASE_URL) ? { ssl: "require" } : {}),
     });
   }
