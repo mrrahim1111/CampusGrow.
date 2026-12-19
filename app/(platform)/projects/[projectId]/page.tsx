@@ -556,6 +556,16 @@ function ProjectWorkspaceContent() {
         }
         return next;
       });
+      setDetail((prev) =>
+        prev
+          ? {
+              ...prev,
+              files: prev.files.map((f) =>
+                f.path === res.fromPath ? { ...f, path: res.toPath } : f,
+              ),
+            }
+          : prev,
+      );
       if (selectedPath === res.fromPath) {
         selectedPathRef.current = res.toPath;
         setSelectedPath(res.toPath);

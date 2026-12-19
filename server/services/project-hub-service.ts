@@ -66,8 +66,15 @@ export const createHubProjectSchema = z.object({
   templateSlug: z.string().trim().max(80).optional(),
 });
 
+const normalizePriority = z.preprocess((val) => {
+  const s = typeof val === "string" ? val.trim().toLowerCase() : "";
+  if (/(high|critical|urgent|p0|p1)/.test(s)) return "high";
+  if (/(low|minor|lowest|p3)/.test(s)) return "low";
+  return "medium";
+}, z.enum(["low", "medium", "high"]));
+
 const architecturePlanSchema = z.object({
-  summary: z.string().min(5).max(1500),
+  summary: z.string().min(5).transform((s) => s.slice(0, 1500)),
   stackRecommendations: z
     .array(
       z.object({
@@ -79,7 +86,12 @@ const architecturePlanSchema = z.object({
     .max(12)
     .default([]),
   folderStructure: z.array(z.string()).max(40).default([]),
-  databaseSchemaSummary: z.string().max(2000).default(""),
+  databaseSchemaSummary: z
+    .preprocess(
+      (v) => (typeof v === "string" ? v : v ? JSON.stringify(v, null, 2) : ""),
+      z.string().transform((s) => s.slice(0, 2000)),
+    )
+    .default(""),
   apiEndpoints: z
     .array(
       z.object({
@@ -96,9 +108,9 @@ const architecturePlanSchema = z.object({
     .array(
       z.object({
         agentRole: z.string().default("backend_developer"),
-        title: z.string().min(2).max(160),
-        description: z.string().max(500).default(""),
-        priority: z.enum(["low", "medium", "high"]).default("medium"),
+        title: z.string().min(2).transform((s) => s.slice(0, 160)),
+        description: z.string().transform((s) => s.slice(0, 500)).default(""),
+        priority: normalizePriority,
       }),
     )
     .max(10)
@@ -330,7 +342,7 @@ export async function generateProjectArchitecturePlan(params: {
       systemInstruction: [
         "You are CampusGrow's Software Architect Agent & Project Manager.",
         "Produce a clean, modular JSON architecture blueprint matching:",
-        "{ summary: string, stackRecommendations: [{category, choice, reason}], folderStructure: [string], databaseSchemaSummary: string, apiEndpoints: [{method, path, purpose}], dependencies: [string], clarificationQuestions: [string], tasks: [{agentRole, title, description, priority}] }",
+        '{ summary: string, stackRecommendations: [{category, choice, reason}], folderStructure: [string], databaseSchemaSummary: string, apiEndpoints: [{method, path, purpose}], dependencies: [string], clarificationQuestions: [string], tasks: [{agentRole, title, description, priority: "low" | "medium" | "high"}] }',
       ].join("\n"),
       messages: [
         {
