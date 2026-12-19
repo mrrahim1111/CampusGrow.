@@ -24,6 +24,19 @@ const nextConfig: NextConfig = {
 
     return [
       {
+        source: "/downloads/:file*.apk",
+        headers: [
+          {
+            key: "Content-Type",
+            value: "application/vnd.android.package-archive",
+          },
+          {
+            key: "Content-Disposition",
+            value: 'attachment; filename="CampusGrow-v0.1.0-review.apk"',
+          },
+        ],
+      },
+      {
         source: "/:path*",
         headers: securityHeaders,
       },
