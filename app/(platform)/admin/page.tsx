@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { CheckCircle2, Cpu, Plus, Shield } from "lucide-react";
 import { StatusBanner } from "@/components/feedback/status-banner";
+import { AdminProvidersCard } from "@/components/project-hub/admin-providers-card";
 import { apiFetch } from "@/lib/api-client";
 
 interface AdminOverviewResponse {
@@ -356,6 +357,8 @@ export default function AdminDashboardPage() {
           ))}
         </div>
       </section>
+
+      <AdminProvidersCard />
     </div>
   );
 }

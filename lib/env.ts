@@ -32,10 +32,21 @@ const serverEnvSchema = z.object({
   MICROSOFT_CLIENT_SECRET: z.string().optional(),
   GEMINI_API_KEY: z.string().optional(),
   GEMINI_MODEL: z.string().optional(),
+  GROQ_API_KEY: z.string().optional(),
+  OPENROUTER_API_KEY: z.string().optional(),
+  MISTRAL_API_KEY: z.string().optional(),
+  CLOUDFLARE_ACCOUNT_ID: z.string().optional(),
+  CLOUDFLARE_API_TOKEN: z.string().optional(),
+  NVIDIA_API_KEY: z.string().optional(),
+  COHERE_API_KEY: z.string().optional(),
   OLLAMA_BASE_URL: optionalUrl,
   OLLAMA_MODEL: z.string().optional(),
   E2B_API_KEY: z.string().optional(),
   EXECUTION_RUNNER_URL: optionalUrl,
+  EXECUTION_RUNNER_TOKEN: z.string().optional(),
+  VERCEL_API_TOKEN: z.string().optional(),
+  VERCEL_TEAM_ID: z.string().optional(),
+  CLOUDFLARE_PAGES_PROJECT: z.string().optional(),
   YOUTUBE_API_KEY: z.string().optional(),
   GITHUB_TOKEN: z.string().optional(),
   RESEND_API_KEY: z.string().optional(),
@@ -83,6 +94,17 @@ export interface ProviderReadiness {
     gemini: boolean;
     ollama: boolean;
   };
+  aiProviders?: {
+    configured: boolean;
+    gemini: boolean;
+    groq: boolean;
+    openrouter: boolean;
+    mistral: boolean;
+    cloudflare: boolean;
+    nvidia: boolean;
+    cohere: boolean;
+    ollama: boolean;
+  };
   isolatedExecution: {
     configured: boolean;
     e2b: boolean;
@@ -110,6 +132,14 @@ export interface ProviderReadiness {
 export function getProviderReadiness(env: ServerEnv = getServerEnv()): ProviderReadiness {
   const gemini = Boolean(env.GEMINI_API_KEY?.trim());
   const ollama = Boolean(env.OLLAMA_BASE_URL?.trim());
+  const groq = Boolean(env.GROQ_API_KEY?.trim());
+  const openrouter = Boolean(env.OPENROUTER_API_KEY?.trim());
+  const mistral = Boolean(env.MISTRAL_API_KEY?.trim());
+  const cloudflare = Boolean(
+    env.CLOUDFLARE_ACCOUNT_ID?.trim() && env.CLOUDFLARE_API_TOKEN?.trim(),
+  );
+  const nvidia = Boolean(env.NVIDIA_API_KEY?.trim());
+  const cohere = Boolean(env.COHERE_API_KEY?.trim());
   const e2b = Boolean(env.E2B_API_KEY?.trim());
   const runnerUrl = Boolean(env.EXECUTION_RUNNER_URL?.trim());
   const resend = Boolean(env.RESEND_API_KEY?.trim());
@@ -129,6 +159,25 @@ export function getProviderReadiness(env: ServerEnv = getServerEnv()): ProviderR
     aiMentor: {
       configured: gemini || ollama,
       gemini,
+      ollama,
+    },
+    aiProviders: {
+      configured:
+        gemini ||
+        ollama ||
+        groq ||
+        openrouter ||
+        mistral ||
+        cloudflare ||
+        nvidia ||
+        cohere,
+      gemini,
+      groq,
+      openrouter,
+      mistral,
+      cloudflare,
+      nvidia,
+      cohere,
       ollama,
     },
     isolatedExecution: {

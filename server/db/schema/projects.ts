@@ -26,6 +26,19 @@ export const projects = pgTable(
     description: text("description").notNull().default(""),
     templateSlug: text("template_slug"),
     runtime: text("runtime").notNull().default("node22"),
+    stackJson: jsonb("stack_json")
+      .$type<{
+        targetPlatform?: string;
+        languages?: string[];
+        frameworks?: string[];
+        databases?: string[];
+        aiIntegrations?: string[];
+        devops?: string[];
+      }>()
+      .default({}),
+    repoUrl: text("repo_url"),
+    defaultBranch: text("default_branch").notNull().default("main"),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
     status: text("status").notNull().default("draft"),
     version: integer("version").notNull().default(1),
     storagePrefix: text("storage_prefix").notNull(),

@@ -8,24 +8,21 @@ import {
   ChevronRight,
   ClipboardCheck,
   Code2,
-  Folder,
-  FolderOpen,
-  History,
+  Database,
+  GitBranch,
   Layers,
-  Play,
+  PlusCircle,
+  Rocket,
   Search,
   Sparkles,
-  Zap,
+  Terminal,
 } from "lucide-react";
 import { StatusBanner } from "@/components/feedback/status-banner";
+import { AmbientProjectBackdrop } from "@/components/project-hub/ambient-backdrop";
+import { ProjectCreationWizard } from "@/components/project-hub/project-wizard";
 import { apiFetch } from "@/lib/api-client";
 
-type StudioTab =
-  | "overview"
-  | "projects"
-  | "workspace"
-  | "challenges"
-  | "assessments";
+type StudioTab = "hub" | "challenges" | "assessments";
 
 interface ProjectRow {
   id: string;
@@ -35,6 +32,12 @@ interface ProjectRow {
   status: string;
   version?: number;
   updatedAt?: string;
+  stackJson?: {
+    targetPlatform?: string;
+    languages?: string[];
+    frameworks?: string[];
+    databases?: string[];
+  } | null;
 }
 
 interface AssessmentItem {
@@ -63,65 +66,75 @@ interface ProjectTemplateRow {
   title: string;
   difficulty: string;
   problemStatement: string;
-  technologiesJson: string[] | null;
-  milestonesJson: string[] | null;
 }
 
 interface ProjectSubmissionRow {
   id: string;
   templateId: string;
   status: string;
-  submissionUrl: string | null;
+}
+
+function StatusBadge({ status }: { status: string }) {
+  const isPass =
+    status === "running" ||
+    status === "build_passed" ||
+    status === "tests_passed" ||
+    status === "generated";
+  const isFail = status === "failed";
+
+  return (
+    <span
+      role="status"
+      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 font-label text-[11px] font-semibold capitalize ${
+        isPass
+          ? "bg-[var(--cg-mint-glow)] text-[var(--cg-on-mint)]"
+          : isFail
+            ? "bg-red-500/15 text-[var(--cg-danger)]"
+            : "bg-[var(--cg-surface-muted)] text-[var(--cg-text-muted)]"
+      }`}
+    >
+      <span
+        className={`h-1.5 w-1.5 rounded-full ${
+          isPass
+            ? "bg-[var(--cg-success)]"
+            : isFail
+              ? "bg-[var(--cg-danger)]"
+              : "bg-[var(--cg-warning)]"
+        }`}
+        aria-hidden="true"
+      />
+      <span>{status.replace("_", " ")}</span>
+    </span>
+  );
 }
 
 function StudioContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const initialTab = searchParams.get("tab");
-  const [activeTab, setActiveTab] = useState<StudioTab>(
-    initialTab === "projects" ||
-      initialTab === "workspace" ||
-      initialTab === "assessments" ||
-      initialTab === "challenges"
-      ? initialTab
-      : "overview",
-  );
+  const tabParam = searchParams.get("tab");
+  const initialTab: StudioTab =
+    tabParam === "challenges" || tabParam === "assessments" ? tabParam : "hub";
 
-  // Practice Sandbox state (inside Workspace)
-  const [practiceCode, setPracticeCode] = useState(
-    'console.log("Hello from CampusGrow Studio!");',
-  );
-  const [practiceRuntime, setPracticeRuntime] = useState<"node22" | "python312">(
-    "node22",
-  );
-  const [execOutput, setExecOutput] = useState<string | null>(null);
-  const [execError, setExecError] = useState<string | null>(null);
-  const [running, setRunning] = useState(false);
+  const [activeTab, setActiveTab] = useState<StudioTab>(initialTab);
+  const [wizardOpen, setWizardOpen] = useState(searchParams.get("new") === "1");
+  const [quickPrompt, setQuickPrompt] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<string>("all");
 
-  // Project Hub state
+  // Projects state
   const [projects, setProjects] = useState<ProjectRow[]>([]);
   const [projectsLoading, setProjectsLoading] = useState(true);
   const [projectsError, setProjectsError] = useState<string | null>(null);
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [aiPrompt, setAiPrompt] = useState("");
-  const [runtime, setRuntime] = useState<"node22" | "python312">("node22");
-  const [creating, setCreating] = useState(false);
-  const [hubNotice, setHubNotice] = useState<string | null>(null);
-  const [workspaceQuery, setWorkspaceQuery] = useState("");
+  const [firstName, setFirstName] = useState("Engineer");
 
   // Challenges state
   const [templates, setTemplates] = useState<ProjectTemplateRow[]>([]);
   const [submissions, setSubmissions] = useState<ProjectSubmissionRow[]>([]);
-  const [submittingChallengeId, setSubmittingChallengeId] = useState<
-    string | null
-  >(null);
-  const [challengeNotes, setChallengeNotes] = useState<Record<string, string>>(
-    {},
+  const [submittingChallengeId, setSubmittingChallengeId] = useState<string | null>(
+    null,
   );
-  const [challengeUrls, setChallengeUrls] = useState<Record<string, string>>(
-    {},
-  );
+  const [challengeNotes, setChallengeNotes] = useState<Record<string, string>>({});
+  const [challengeUrls, setChallengeUrls] = useState<Record<string, string>>({});
   const [challengeMsg, setChallengeMsg] = useState<string | null>(null);
 
   // Assessments state
@@ -134,6 +147,14 @@ function StudioContent() {
 
   useEffect(() => {
     let active = true;
+    apiFetch<{ profile?: { fullName?: string } }>("/api/profile")
+      .then((res) => {
+        if (active && res.profile?.fullName) {
+          setFirstName(res.profile.fullName.split(" ")[0] || "Engineer");
+        }
+      })
+      .catch(() => {});
+
     apiFetch<{ projects: ProjectRow[] }>("/api/projects")
       .then((res) => {
         if (active) setProjects(res.projects);
@@ -183,77 +204,6 @@ function StudioContent() {
       active = false;
     };
   }, []);
-
-  async function handleRunPractice() {
-    setExecError(null);
-    setExecOutput(null);
-    setRunning(true);
-    try {
-      const res = await apiFetch<{
-        run: { status: string; stdoutExcerpt?: string; stderrExcerpt?: string };
-      }>("/api/execution", {
-        method: "POST",
-        body: JSON.stringify({
-          kind: "practice",
-          runtime: practiceRuntime,
-          code: practiceCode,
-        }),
-      });
-      setExecOutput(
-        `Status: ${res.run.status}\n${res.run.stdoutExcerpt ?? res.run.stderrExcerpt ?? ""}`,
-      );
-    } catch (err) {
-      setExecError(
-        err instanceof Error ? err.message : "Execution sandbox unavailable.",
-      );
-    } finally {
-      setRunning(false);
-    }
-  }
-
-  async function handleCreateProject(e: React.FormEvent) {
-    e.preventDefault();
-    setProjectsError(null);
-    setHubNotice(null);
-    setCreating(true);
-    try {
-      const res = await apiFetch<{ project: ProjectRow }>("/api/projects", {
-        method: "POST",
-        body: JSON.stringify({ title, description, runtime }),
-      });
-      setProjects((prev) => [res.project, ...prev]);
-
-      if (aiPrompt.trim()) {
-        try {
-          await apiFetch(`/api/projects/${res.project.id}/generate`, {
-            method: "POST",
-            body: JSON.stringify({ prompt: aiPrompt.trim() }),
-          });
-          router.push(`/projects/${res.project.id}`);
-          return;
-        } catch (genErr) {
-          setHubNotice(
-            `Project created with starter workspace files. AI generation reported: ${
-              genErr instanceof Error ? genErr.message : "Provider unavailable."
-            }`,
-          );
-        }
-      } else {
-        router.push(`/projects/${res.project.id}`);
-        return;
-      }
-
-      setTitle("");
-      setDescription("");
-      setAiPrompt("");
-    } catch (err) {
-      setProjectsError(
-        err instanceof Error ? err.message : "Could not create project.",
-      );
-    } finally {
-      setCreating(false);
-    }
-  }
 
   async function handleSubmitAssessment(
     assessmentId: string,
@@ -312,581 +262,536 @@ function StudioContent() {
     }
   }
 
+  const filteredProjects = projects.filter((p) => {
+    const matchesStatus =
+      statusFilter === "all" || p.status === statusFilter;
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return matchesStatus;
+    const stackText = JSON.stringify(p.stackJson ?? {}).toLowerCase();
+    return (
+      matchesStatus &&
+      (p.title.toLowerCase().includes(q) ||
+        p.description.toLowerCase().includes(q) ||
+        p.runtime.toLowerCase().includes(q) ||
+        stackText.includes(q))
+    );
+  });
+
   const latestProject = projects[0] ?? null;
 
-  const tabs: Array<{ id: StudioTab; label: string }> = [
-    { id: "overview", label: "Studio" },
-    { id: "projects", label: "Project Hub" },
-    { id: "workspace", label: "Workspace" },
-    { id: "challenges", label: "Challenges" },
-    { id: "assessments", label: "Assessments" },
-  ];
-
   return (
-    <div className="mx-auto flex w-full max-w-md flex-col gap-6">
-      {/* Page Title */}
-      <section className="flex flex-col gap-1">
-        <h1 className="font-display text-[28px] font-extrabold leading-tight tracking-[-0.5px] text-[var(--cg-text)]">
-          Studio
-        </h1>
-        <p className="font-body text-sm text-[var(--cg-text-muted)]">
-          Build projects with AI. Manage everything in one place.
-        </p>
-      </section>
+    <div className="relative mx-auto flex w-full max-w-md flex-col gap-5">
+      <AmbientProjectBackdrop />
 
-      {/* Scrollable Pill Tab Bar */}
-      <div
-        role="tablist"
-        aria-label="Studio sections"
-        className="flex items-center gap-2 overflow-x-auto pb-1"
-      >
-        {tabs.map((tab) => {
-          const active = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => setActiveTab(tab.id)}
-              className={`shrink-0 rounded-full px-4 py-1.5 font-label text-xs font-semibold transition-colors ${
-                active
-                  ? "bg-[var(--cg-cta-dark-bg)] text-[var(--cg-cta-dark-text)] shadow-xs"
-                  : "border border-[var(--cg-border)] bg-[var(--cg-surface)] text-[var(--cg-text-muted)] hover:text-[var(--cg-text)]"
-              }`}
-            >
-              {tab.label}
-            </button>
-          );
-        })}
-      </div>
+      {wizardOpen ? (
+        <div className="relative z-10">
+          <ProjectCreationWizard
+            initialPrompt={quickPrompt}
+            onCancel={() => {
+              setWizardOpen(false);
+              setQuickPrompt("");
+            }}
+            onCreated={(projectId) => {
+              router.push(`/projects/${projectId}`);
+            }}
+          />
+        </div>
+      ) : (
+        <div className="relative z-10 flex flex-col gap-5">
+          {/* Top Navigation Segmented Tabs */}
+          <div
+            role="tablist"
+            aria-label="Studio modes"
+            className="grid grid-cols-3 gap-1 rounded-2xl border border-[var(--cg-border)] bg-[var(--cg-surface)] p-1 shadow-xs"
+          >
+            {(
+              [
+                { id: "hub", label: "Project Hub" },
+                { id: "challenges", label: `Challenges (${templates.length})` },
+                { id: "assessments", label: `Assessments (${assessments.length})` },
+              ] as const
+            ).map((tab) => {
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`rounded-xl px-2 py-2 font-label text-xs font-semibold transition-colors ${
+                    active
+                      ? "bg-[var(--cg-primary)] text-[var(--cg-on-primary)] shadow-xs"
+                      : "text-[var(--cg-text-muted)] hover:text-[var(--cg-text)]"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
 
-      {/* STITCH OVERVIEW: Project Hub vs Workspace + Recent Projects */}
-      {activeTab === "overview" && (
-        <div className="flex flex-col gap-6">
-          {/* Card 1: Project Hub (AI Coding Agent) */}
-          <section aria-label="Project Hub">
-            <article className="relative flex flex-col gap-4 overflow-hidden rounded-[24px] border border-[var(--cg-emerald-accent)]/25 bg-[var(--cg-hero-bg)] p-5 text-[var(--cg-hero-text)] shadow-md">
-              <div className="flex items-center justify-between gap-3">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1 font-label text-xs font-semibold text-[var(--cg-hero-accent)]">
-                  <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                  AI Coding Agent
-                </span>
-                <span className="font-label text-xs font-semibold text-[var(--cg-hero-accent)]">
-                  Project Hub
-                </span>
-              </div>
-
-              {/* Mini Visual: Prompt -> App Preview */}
-              <div className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/5 p-3">
-                <div className="min-w-0 flex-1 rounded-lg bg-white/10 p-2">
-                  <span className="block font-label text-[10px] font-semibold text-[var(--cg-hero-accent)]">
-                    Prompt
-                  </span>
-                  <span className="font-code block truncate text-xs text-white/90">
-                    &quot;AI study planner...&quot;
-                  </span>
-                </div>
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--cg-emerald-accent)] text-[#101C35]">
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </span>
-                <div className="flex min-w-0 flex-1 flex-col gap-1.5 rounded-lg bg-[var(--cg-surface)] p-2 shadow-sm">
-                  <div className="flex items-center justify-between">
-                    <span className="h-1.5 w-8 rounded-full bg-[var(--cg-text)]" />
-                    <span className="h-2 w-2 rounded-full bg-[var(--cg-emerald-accent)]" />
-                  </div>
-                  <div className="h-2 w-full rounded-sm bg-[var(--cg-mint-glow)]" />
-                  <div className="h-1.5 w-3/4 rounded-sm bg-[var(--cg-border)]" />
-                </div>
-              </div>
-
-              <div>
-                <h2 className="font-headline text-xl font-bold text-[var(--cg-hero-text)]">
-                  Project Hub
-                </h2>
-                <p className="mt-1 font-body text-sm text-[var(--cg-hero-muted)]">
-                  Turn your ideas into working projects with an AI coding agent.
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab("projects")}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[var(--cg-mint-glow)] px-5 py-3 font-label text-sm font-semibold text-[var(--cg-on-mint)] shadow-sm transition-transform duration-150 active:scale-[0.98]"
-              >
-                <Zap className="h-4 w-4" aria-hidden="true" />
-                Start a Project
-              </button>
-            </article>
-          </section>
-
-          {/* Card 2: Workspace (Saved Projects) */}
-          <section aria-label="Workspace">
-            <article className="flex flex-col gap-4 rounded-[24px] border border-[var(--cg-border)] bg-[var(--cg-surface)]/95 p-5 shadow-sm backdrop-blur-md">
-              <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--cg-border)] bg-[var(--cg-background)] p-3">
-                <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--cg-text)]">
-                    <Folder className="h-4 w-4 text-[var(--cg-primary)]" aria-hidden="true" />
-                    <span className="font-code truncate">
-                      {latestProject ? latestProject.title : "src / workspace"}
-                    </span>
-                  </div>
-                  <p className="font-code truncate pl-5 text-xs text-[var(--cg-text-muted)]">
-                    {latestProject
-                      ? `${latestProject.runtime} · ${latestProject.status}`
-                      : "index.js / main.py"}
+          {activeTab === "hub" && (
+            <div className="flex flex-col gap-6">
+              {/* Screen 01: Welcome & Primary CTA */}
+              <section className="flex flex-col gap-3">
+                <div className="flex flex-col gap-0.5">
+                  <h1 className="font-display text-[28px] font-bold leading-[34px] tracking-[-0.4px] text-[var(--cg-text)]">
+                    Welcome back, {firstName}
+                  </h1>
+                  <p className="font-body text-sm text-[var(--cg-text-muted)]">
+                    Grow Beyond the Campus. {projects.length}{" "}
+                    {projects.length === 1 ? "project" : "projects"} inside Project Hub.
                   </p>
                 </div>
 
-                <div className="flex shrink-0 flex-col items-end gap-1">
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[var(--cg-mint-glow)] px-2.5 py-0.5 font-label text-[11px] font-semibold tabular-nums text-[var(--cg-on-mint)]">
-                    <History className="h-3 w-3" aria-hidden="true" />
-                    v{latestProject?.version ?? 1}
-                  </span>
-                  <span className="font-body text-[11px] text-[var(--cg-text-muted)]">
-                    {projects.length} saved
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuickPrompt("");
+                    setWizardOpen(true);
+                  }}
+                  className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-[var(--cg-primary)] px-6 py-3 font-label text-sm font-semibold text-[var(--cg-on-primary)] shadow-sm transition-transform active:scale-[0.98]"
+                >
+                  <PlusCircle className="h-5 w-5" aria-hidden="true" />
+                  <span>Create New Project</span>
+                </button>
+              </section>
+
+              {/* AI Software Architect Banner */}
+              <section aria-label="AI Project Builder">
+                <article className="flex flex-col gap-3 rounded-2xl border border-[var(--cg-emerald-accent)]/25 bg-[var(--cg-hero-bg)] p-4 text-[var(--cg-hero-text)] shadow-sm">
+                  <div className="flex items-center gap-1.5">
+                    <Sparkles
+                      className="h-4 w-4 text-[var(--cg-emerald-accent)]"
+                      aria-hidden="true"
+                    />
+                    <span className="font-label text-xs font-semibold text-[var(--cg-hero-accent)]">
+                      AI Software Architect
+                    </span>
+                  </div>
+                  <div>
+                    <h2 className="font-headline text-xl font-bold text-[var(--cg-hero-text)]">
+                      Ship apps from a prompt
+                    </h2>
+                    <p className="mt-1 font-body text-xs text-[var(--cg-hero-muted)]">
+                      Describe your idea, pick any stack, approve architecture, and edit real source files inside CampusGrow.
+                    </p>
+                  </div>
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      setWizardOpen(true);
+                    }}
+                    className="flex items-center gap-2 rounded-xl border border-white/15 bg-black/25 px-3 py-2"
+                  >
+                    <Terminal
+                      className="h-4 w-4 shrink-0 text-[var(--cg-emerald-accent)]"
+                      aria-hidden="true"
+                    />
+                    <input
+                      type="text"
+                      value={quickPrompt}
+                      onChange={(e) => setQuickPrompt(e.target.value)}
+                      placeholder="Build a campus shuttle tracker with FastAPI..."
+                      className="min-w-0 flex-1 bg-transparent font-body text-xs text-white placeholder:text-white/60 focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      aria-label="Start with AI prompt"
+                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--cg-emerald-accent)] text-[#102B24]"
+                    >
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </form>
+                </article>
+              </section>
+
+              {/* Quick Actions (4-Column Grid) */}
+              <section className="flex flex-col gap-2">
+                <h2 className="font-headline text-sm font-semibold text-[var(--cg-text-muted)]">
+                  Quick Actions
+                </h2>
+                <div className="grid grid-cols-4 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (latestProject) {
+                        router.push(`/projects/${latestProject.id}?tab=terminal`);
+                      } else {
+                        setWizardOpen(true);
+                      }
+                    }}
+                    className="flex min-h-[74px] flex-col items-center justify-center gap-1 rounded-2xl border border-[var(--cg-border)] bg-[var(--cg-surface)] p-2 hover:border-[var(--cg-primary)]"
+                  >
+                    <Terminal className="h-5 w-5 text-[var(--cg-primary)]" aria-hidden="true" />
+                    <span className="font-label text-[11px] font-semibold text-[var(--cg-text)]">
+                      Shell
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (latestProject) {
+                        router.push(`/projects/${latestProject.id}?view=git`);
+                      } else {
+                        setWizardOpen(true);
+                      }
+                    }}
+                    className="flex min-h-[74px] flex-col items-center justify-center gap-1 rounded-2xl border border-[var(--cg-border)] bg-[var(--cg-surface)] p-2 hover:border-[var(--cg-primary)]"
+                  >
+                    <GitBranch className="h-5 w-5 text-[var(--cg-primary)]" aria-hidden="true" />
+                    <span className="font-label text-[11px] font-semibold text-[var(--cg-text)]">
+                      Git Sync
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setWizardOpen(true)}
+                    className="flex min-h-[74px] flex-col items-center justify-center gap-1 rounded-2xl border border-[var(--cg-border)] bg-[var(--cg-surface)] p-2 hover:border-[var(--cg-primary)]"
+                  >
+                    <Database className="h-5 w-5 text-[var(--cg-primary)]" aria-hidden="true" />
+                    <span className="font-label text-[11px] font-semibold text-[var(--cg-text)]">
+                      Stacks
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (latestProject) {
+                        router.push(`/projects/${latestProject.id}?view=deploy`);
+                      } else {
+                        setWizardOpen(true);
+                      }
+                    }}
+                    className="flex min-h-[74px] flex-col items-center justify-center gap-1 rounded-2xl border border-[var(--cg-border)] bg-[var(--cg-surface)] p-2 hover:border-[var(--cg-primary)]"
+                  >
+                    <Rocket className="h-5 w-5 text-[var(--cg-primary)]" aria-hidden="true" />
+                    <span className="font-label text-[11px] font-semibold text-[var(--cg-text)]">
+                      Deploy
+                    </span>
+                  </button>
+                </div>
+              </section>
+
+              {/* Recent Projects */}
+              <section className="flex flex-col gap-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="font-headline text-lg font-bold text-[var(--cg-text)]">
+                    Recent Projects
+                  </h2>
+                  <span className="font-label text-xs font-semibold tabular-nums text-[var(--cg-primary)]">
+                    {filteredProjects.length} total
                   </span>
                 </div>
-              </div>
 
-              <div>
-                <h2 className="font-headline text-xl font-bold text-[var(--cg-text)]">
-                  Workspace
-                </h2>
-                <p className="mt-1 font-body text-sm text-[var(--cg-text-muted)]">
-                  Open, edit, and continue your saved projects and code runs.
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab("workspace")}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[var(--cg-cta-dark-bg)] px-5 py-3 font-label text-sm font-semibold text-[var(--cg-cta-dark-text)] shadow-sm transition-transform duration-150 active:scale-[0.98]"
-              >
-                <FolderOpen className="h-4 w-4" aria-hidden="true" />
-                Open Workspace
-              </button>
-            </article>
-          </section>
-
-          {/* Recent Projects */}
-          <section aria-label="Recent Projects" className="flex flex-col gap-3">
-            <div className="flex items-center justify-between">
-              <h2 className="font-headline text-lg font-bold text-[var(--cg-text)]">
-                Recent Projects
-              </h2>
-              <button
-                type="button"
-                onClick={() => setActiveTab("workspace")}
-                className="font-label text-xs font-semibold text-[var(--cg-primary)] hover:underline"
-              >
-                View All
-              </button>
-            </div>
-
-            {projectsLoading ? (
-              <StatusBanner variant="loading" title="Loading saved projects..." />
-            ) : projects.length === 0 ? (
-              <StatusBanner
-                variant="empty"
-                title="No saved projects yet"
-                description="Start your first project in Project Hub to scaffold files in your Workspace."
-              />
-            ) : (
-              <div className="flex flex-col gap-2.5">
-                {projects.slice(0, 4).map((p) => (
-                  <Link
-                    key={p.id}
-                    href={`/projects/${p.id}`}
-                    className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--cg-border)] bg-[var(--cg-surface)] p-3.5 shadow-xs transition-colors hover:border-[var(--cg-emerald-accent)]"
-                  >
-                    <div className="flex min-w-0 items-center gap-3">
-                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--cg-mint-glow)] text-[var(--cg-on-mint)]">
-                        <Code2 className="h-5 w-5" aria-hidden="true" />
-                      </div>
-                      <div className="min-w-0">
-                        <h3 className="font-title truncate text-sm font-semibold text-[var(--cg-text)]">
-                          {p.title}
-                        </h3>
-                        <p className="font-body truncate text-xs capitalize text-[var(--cg-text-muted)]">
-                          {p.runtime} · {p.status} · v{p.version ?? 1}
-                        </p>
-                      </div>
+                {projects.length > 0 && (
+                  <div className="flex gap-2">
+                    <div className="relative flex-1">
+                      <Search
+                        className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--cg-text-muted)]"
+                        aria-hidden="true"
+                      />
+                      <input
+                        type="search"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="Search projects or stack..."
+                        className="w-full rounded-xl border border-[var(--cg-border)] bg-[var(--cg-surface)] py-2 pl-9 pr-3 text-xs text-[var(--cg-text)]"
+                      />
                     </div>
-                    <ChevronRight className="h-5 w-5 shrink-0 text-[var(--cg-text-muted)]" aria-hidden="true" />
-                  </Link>
-                ))}
-              </div>
-            )}
-          </section>
+                    <select
+                      aria-label="Filter projects by status"
+                      value={statusFilter}
+                      onChange={(e) => setStatusFilter(e.target.value)}
+                      className="rounded-xl border border-[var(--cg-border)] bg-[var(--cg-surface)] px-2.5 py-2 text-xs text-[var(--cg-text)]"
+                    >
+                      <option value="all">All</option>
+                      <option value="draft">Draft</option>
+                      <option value="generated">Generated</option>
+                      <option value="tests_passed">Tests Passed</option>
+                      <option value="failed">Failed</option>
+                    </select>
+                  </div>
+                )}
 
-          {/* Studio Assessments & Challenges Quick Links */}
-          <section aria-label="Skill Checks & Challenges" className="grid grid-cols-2 gap-3">
-            <button
-              type="button"
-              onClick={() => setActiveTab("challenges")}
-              className="flex flex-col items-start gap-2 rounded-2xl border border-[var(--cg-border)] bg-[var(--cg-surface)] p-4 text-left shadow-xs hover:border-[var(--cg-emerald-accent)]"
-            >
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--cg-surface-muted)] text-[var(--cg-primary)]">
-                <Layers className="h-4 w-4" aria-hidden="true" />
-              </span>
-              <span className="font-title text-sm font-semibold text-[var(--cg-text)]">
-                Challenges ({templates.length})
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab("assessments")}
-              className="flex flex-col items-start gap-2 rounded-2xl border border-[var(--cg-border)] bg-[var(--cg-surface)] p-4 text-left shadow-xs hover:border-[var(--cg-emerald-accent)]"
-            >
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--cg-surface-muted)] text-[var(--cg-primary)]">
-                <ClipboardCheck className="h-4 w-4" aria-hidden="true" />
-              </span>
-              <span className="font-title text-sm font-semibold text-[var(--cg-text)]">
-                Assessments ({assessments.length})
-              </span>
-            </button>
-          </section>
-        </div>
-      )}
+                {projectsError && (
+                  <StatusBanner
+                    variant="error"
+                    title="Project error"
+                    description={projectsError}
+                  />
+                )}
 
-      {/* PROJECT HUB: AI Agent Builder */}
-      {activeTab === "projects" && (
-        <div className="flex flex-col gap-5">
-          {projectsError && (
-            <StatusBanner variant="error" title="Project error" description={projectsError} />
-          )}
-          {hubNotice && (
-            <StatusBanner variant="info" title="Workspace created" description={hubNotice} />
-          )}
-
-          <form
-            onSubmit={handleCreateProject}
-            className="flex flex-col gap-3 rounded-2xl border border-[var(--cg-border)] bg-[var(--cg-surface)] p-5 shadow-sm"
-          >
-            <h2 className="font-headline text-lg font-bold text-[var(--cg-text)]">
-              Start a Project (Project Hub)
-            </h2>
-            <p className="font-body text-xs text-[var(--cg-text-muted)]">
-              Create a new project with starter files and optionally generate custom files with the AI agent.
-            </p>
-            <input
-              type="text"
-              required
-              minLength={2}
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Project title (e.g. REST Rate Limiter)"
-              className="rounded-xl border border-[var(--cg-border)] bg-[var(--cg-background)] px-3.5 py-2.5 text-sm"
-            />
-            <textarea
-              rows={2}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Short project summary..."
-              className="rounded-xl border border-[var(--cg-border)] bg-[var(--cg-background)] px-3.5 py-2 text-sm"
-            />
-            <textarea
-              rows={3}
-              value={aiPrompt}
-              onChange={(e) => setAiPrompt(e.target.value)}
-              placeholder="Optional AI Agent prompt (e.g. Scaffold a CLI expense tracker with unit tests)..."
-              className="rounded-xl border border-[var(--cg-border)] bg-[var(--cg-background)] px-3.5 py-2 text-sm"
-            />
-            <select
-              aria-label="Project runtime"
-              value={runtime}
-              onChange={(e) => setRuntime(e.target.value as "node22" | "python312")}
-              className="rounded-xl border border-[var(--cg-border)] bg-[var(--cg-background)] px-3.5 py-2.5 text-sm"
-            >
-              <option value="node22">Node.js 22</option>
-              <option value="python312">Python 3.12</option>
-            </select>
-            <button
-              type="submit"
-              disabled={creating}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[var(--cg-primary)] px-5 py-3 font-label text-sm font-semibold text-[var(--cg-on-primary)] shadow-sm disabled:opacity-60"
-            >
-              <Sparkles className="h-4 w-4" aria-hidden="true" />
-              {creating ? "Creating..." : "Create & Open Workspace"}
-            </button>
-          </form>
-        </div>
-      )}
-
-      {/* WORKSPACE: Saved Projects + Quick Sandbox Runner */}
-      {activeTab === "workspace" && (
-        <div className="flex flex-col gap-5">
-          <section className="flex flex-col gap-3">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="font-headline text-lg font-bold text-[var(--cg-text)]">
-                Saved Projects ({projects.length})
-              </h2>
-              <button
-                type="button"
-                onClick={() => setActiveTab("projects")}
-                className="inline-flex items-center gap-1 rounded-full bg-[var(--cg-primary)] px-3 py-1.5 font-label text-xs font-semibold text-[var(--cg-on-primary)]"
-              >
-                <Zap className="h-3 w-3" aria-hidden="true" />
-                New in Project Hub
-              </button>
-            </div>
-
-            {projects.length > 0 && (
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--cg-text-muted)]" aria-hidden="true" />
-                <input
-                  type="search"
-                  value={workspaceQuery}
-                  onChange={(e) => setWorkspaceQuery(e.target.value)}
-                  placeholder="Search saved workspace projects..."
-                  className="w-full rounded-xl border border-[var(--cg-border)] bg-[var(--cg-surface)] py-2 pl-9 pr-3 text-xs"
-                />
-              </div>
-            )}
-
-            {projectsLoading ? (
-              <StatusBanner variant="loading" title="Loading projects..." />
-            ) : projects.length === 0 ? (
-              <StatusBanner
-                variant="empty"
-                title="No saved projects"
-                description="Use Project Hub to scaffold your first coding project."
-              />
-            ) : (
-              projects
-                .filter((p) => {
-                  const q = workspaceQuery.trim().toLowerCase();
-                  if (!q) return true;
-                  return (
-                    p.title.toLowerCase().includes(q) ||
-                    p.description.toLowerCase().includes(q) ||
-                    p.runtime.toLowerCase().includes(q)
-                  );
-                })
-                .map((p) => (
-                  <Link
-                    key={p.id}
-                    href={`/projects/${p.id}`}
-                    className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--cg-border)] bg-[var(--cg-surface)] p-4 shadow-xs hover:border-[var(--cg-emerald-accent)]"
-                  >
-                    <div className="min-w-0">
-                      <h3 className="font-title truncate text-sm font-semibold text-[var(--cg-text)]">
-                        {p.title}
+                {projectsLoading ? (
+                  <StatusBanner variant="loading" title="Loading projects..." />
+                ) : filteredProjects.length === 0 ? (
+                  <article className="flex flex-col items-center gap-3 rounded-2xl border border-[var(--cg-border)] bg-[var(--cg-surface)] px-4 py-8 text-center">
+                    <div className="flex h-14 w-14 items-center justify-center rounded-full bg-[var(--cg-mint-glow)] text-[var(--cg-on-mint)]">
+                      <Code2 className="h-7 w-7" aria-hidden="true" />
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <h3 className="font-headline text-base font-bold text-[var(--cg-text)]">
+                        No projects yet
                       </h3>
-                      <p className="mt-0.5 truncate text-xs text-[var(--cg-text-muted)]">
-                        {p.description || "Open folders and files in Workspace"} · {p.runtime}
+                      <p className="font-body text-xs text-[var(--cg-text-muted)]">
+                        Start with an AI prompt, pick a stack, or create an empty cloud project.
                       </p>
                     </div>
-                    <span className="shrink-0 rounded-full bg-[var(--cg-mint-glow)] px-2.5 py-0.5 font-label text-[11px] font-semibold capitalize text-[var(--cg-on-mint)]">
-                      v{p.version ?? 1} · {p.status}
-                    </span>
-                  </Link>
-                ))
-            )}
-          </section>
-
-          <section className="flex flex-col gap-3 rounded-2xl border border-[var(--cg-border)] bg-[var(--cg-surface)] p-5 shadow-sm">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="font-headline text-base font-bold text-[var(--cg-text)]">
-                Quick Sandbox Runner
-              </h2>
-              <select
-                aria-label="Practice runtime"
-                value={practiceRuntime}
-                onChange={(e) =>
-                  setPracticeRuntime(e.target.value as "node22" | "python312")
-                }
-                className="rounded-lg border border-[var(--cg-border)] bg-[var(--cg-background)] px-2.5 py-1 text-xs"
-              >
-                <option value="node22">Node.js 22</option>
-                <option value="python312">Python 3.12</option>
-              </select>
-            </div>
-            <textarea
-              aria-label="Code editor"
-              rows={7}
-              value={practiceCode}
-              onChange={(e) => setPracticeCode(e.target.value)}
-              className="w-full rounded-xl bg-[var(--cg-code-background)] p-3 font-code text-xs text-[var(--cg-code-text)]"
-            />
-            <button
-              type="button"
-              disabled={running}
-              onClick={handleRunPractice}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[var(--cg-primary)] px-4 py-2.5 font-label text-xs font-semibold text-[var(--cg-on-primary)] disabled:opacity-60"
-            >
-              <Play className="h-3.5 w-3.5" aria-hidden="true" />
-              {running ? "Running..." : "Run in Isolated Sandbox"}
-            </button>
-            {execError && (
-              <StatusBanner variant="error" title="Sandbox notice" description={execError} />
-            )}
-            {execOutput && (
-              <pre className="overflow-x-auto rounded-xl bg-[var(--cg-code-background)] p-3 font-code text-xs text-[var(--cg-code-text)]">
-                {execOutput}
-              </pre>
-            )}
-          </section>
-        </div>
-      )}
-
-      {/* CHALLENGES */}
-      {activeTab === "challenges" && (
-        <div className="flex flex-col gap-4">
-          {challengeMsg && (
-            <StatusBanner variant="success" title="Challenge update" description={challengeMsg} />
-          )}
-          {templates.map((tpl) => {
-            const submitted = submissions.find((s) => s.templateId === tpl.id);
-            return (
-              <form
-                key={tpl.id}
-                onSubmit={(e) => void handleSubmitChallenge(tpl.id, e)}
-                className="flex flex-col gap-3 rounded-2xl border border-[var(--cg-border)] bg-[var(--cg-surface)] p-5 shadow-sm"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="rounded-full bg-[var(--cg-mint-glow)] px-2.5 py-0.5 font-label text-[11px] font-semibold capitalize text-[var(--cg-on-mint)]">
-                    {tpl.difficulty}
-                  </span>
-                  {submitted && (
-                    <span className="text-xs font-semibold text-[var(--cg-success)]">
-                      {submitted.status}
-                    </span>
-                  )}
-                </div>
-                <h2 className="font-headline text-base font-bold text-[var(--cg-text)]">
-                  {tpl.title}
-                </h2>
-                <p className="font-body text-xs text-[var(--cg-text-muted)]">
-                  {tpl.problemStatement}
-                </p>
-                <input
-                  type="url"
-                  placeholder="GitHub repository URL (optional)"
-                  value={challengeUrls[tpl.id] ?? ""}
-                  onChange={(e) =>
-                    setChallengeUrls((p) => ({ ...p, [tpl.id]: e.target.value }))
-                  }
-                  className="rounded-xl border border-[var(--cg-border)] bg-[var(--cg-background)] px-3 py-2 text-xs"
-                />
-                <textarea
-                  required
-                  minLength={10}
-                  rows={2}
-                  placeholder="Implementation notes & verification results..."
-                  value={challengeNotes[tpl.id] ?? ""}
-                  onChange={(e) =>
-                    setChallengeNotes((p) => ({ ...p, [tpl.id]: e.target.value }))
-                  }
-                  className="rounded-xl border border-[var(--cg-border)] bg-[var(--cg-background)] px-3 py-2 text-xs"
-                />
-                <button
-                  type="submit"
-                  disabled={submittingChallengeId === tpl.id}
-                  className="rounded-full bg-[var(--cg-primary)] px-4 py-2 font-label text-xs font-semibold text-[var(--cg-on-primary)]"
-                >
-                  {submittingChallengeId === tpl.id ? "Submitting..." : "Submit Project"}
-                </button>
-              </form>
-            );
-          })}
-        </div>
-      )}
-
-      {/* ASSESSMENTS */}
-      {activeTab === "assessments" && (
-        <div className="flex flex-col gap-4">
-          {assessmentsLoading && (
-            <StatusBanner variant="loading" title="Loading assessments..." />
-          )}
-          {assessmentsError && (
-            <StatusBanner variant="error" title="Assessment error" description={assessmentsError} />
-          )}
-          {resultMsg && (
-            <StatusBanner variant="success" title="Assessment result" description={resultMsg} />
-          )}
-          {assessments.map((a) => (
-            <form
-              key={a.id}
-              onSubmit={(e) => void handleSubmitAssessment(a.id, e)}
-              className="flex flex-col gap-4 rounded-2xl border border-[var(--cg-border)] bg-[var(--cg-surface)] p-5 shadow-sm"
-            >
-              <div>
-                <h2 className="font-headline text-base font-bold text-[var(--cg-text)]">
-                  {a.title}
-                </h2>
-                <p className="text-xs capitalize text-[var(--cg-text-muted)]">
-                  {a.kind} · Pass score {a.passingScore}%
-                </p>
-              </div>
-              {a.questions.map((q, idx) => (
-                <fieldset key={q.id} className="space-y-2 border-t border-[var(--cg-border)] pt-3">
-                  <legend className="text-xs font-semibold text-[var(--cg-text)]">
-                    {idx + 1}. {q.prompt}
-                  </legend>
-                  {q.questionType === "short_answer" || q.questionType === "coding" ? (
-                    <textarea
-                      rows={2}
-                      value={answers[q.id] ?? ""}
-                      onChange={(e) =>
-                        setAnswers((p) => ({ ...p, [q.id]: e.target.value }))
-                      }
-                      className="w-full rounded-xl border border-[var(--cg-border)] bg-[var(--cg-background)] p-2 text-xs"
-                    />
-                  ) : (
-                    <div className="space-y-1.5">
-                      {q.options.map((opt) => (
-                        <label
-                          key={opt.key}
-                          className="flex cursor-pointer items-center gap-2 rounded-xl border border-[var(--cg-border)] px-3 py-2 text-xs"
+                    <button
+                      type="button"
+                      onClick={() => setWizardOpen(true)}
+                      className="inline-flex min-h-[42px] items-center gap-1.5 rounded-2xl bg-[var(--cg-primary)] px-5 py-2 font-label text-xs font-semibold text-[var(--cg-on-primary)]"
+                    >
+                      <Sparkles className="h-4 w-4" aria-hidden="true" />
+                      <span>Start First Project</span>
+                    </button>
+                  </article>
+                ) : (
+                  <div className="flex flex-col gap-3">
+                    {filteredProjects.map((p) => {
+                      const tags = [
+                        ...(p.stackJson?.frameworks ?? []),
+                        ...(p.stackJson?.languages ?? []),
+                        ...(p.stackJson?.databases ?? []),
+                      ].slice(0, 4);
+                      return (
+                        <Link
+                          key={p.id}
+                          href={`/projects/${p.id}`}
+                          className="flex flex-col gap-2.5 rounded-2xl border border-[var(--cg-border)] bg-[var(--cg-surface)] p-4 shadow-xs transition-colors hover:border-[var(--cg-primary)]"
                         >
-                          <input
-                            type="radio"
-                            name={`q-${q.id}`}
-                            value={opt.key}
-                            checked={answers[q.id] === opt.key}
-                            onChange={(e) =>
-                              setAnswers((p) => ({ ...p, [q.id]: e.target.value }))
-                            }
-                          />
-                          <span>{opt.label}</span>
-                        </label>
-                      ))}
-                    </div>
-                  )}
-                </fieldset>
-              ))}
-              <button
-                type="submit"
-                className="rounded-full bg-[var(--cg-primary)] px-4 py-2.5 font-label text-xs font-semibold text-[var(--cg-on-primary)]"
-              >
-                Submit Assessment
-              </button>
-            </form>
-          ))}
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <h3 className="font-headline truncate text-base font-bold text-[var(--cg-text)]">
+                                {p.title}
+                              </h3>
+                              <p className="font-body text-xs text-[var(--cg-text-muted)]">
+                                v{p.version ?? 1} · {p.runtime}
+                              </p>
+                            </div>
+                            <StatusBadge status={p.status} />
+                          </div>
+                          <p className="line-clamp-2 font-body text-xs text-[var(--cg-text-muted)]">
+                            {p.description || "Open integrated Project Hub IDE workspace."}
+                          </p>
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex flex-wrap gap-1.5">
+                              {tags.length > 0 ? (
+                                tags.map((tag) => (
+                                  <span
+                                    key={tag}
+                                    className="rounded-full bg-[var(--cg-surface-muted)] px-2.5 py-0.5 font-label text-[11px] font-semibold text-[var(--cg-text-muted)]"
+                                  >
+                                    {tag}
+                                  </span>
+                                ))
+                              ) : (
+                                <span className="rounded-full bg-[var(--cg-surface-muted)] px-2.5 py-0.5 font-label text-[11px] font-semibold text-[var(--cg-text-muted)]">
+                                  {p.runtime}
+                                </span>
+                              )}
+                            </div>
+                            <ChevronRight
+                              className="h-4 w-4 shrink-0 text-[var(--cg-text-muted)]"
+                              aria-hidden="true"
+                            />
+                          </div>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            </div>
+          )}
 
-          {attempts.length > 0 && (
-            <section className="space-y-2 rounded-2xl border border-[var(--cg-border)] bg-[var(--cg-surface)] p-4 shadow-xs">
-              <h3 className="font-headline text-sm font-bold text-[var(--cg-text)]">
-                Recent Attempts ({attempts.length})
-              </h3>
-              <ul className="space-y-1.5 text-xs">
-                {attempts.slice(0, 5).map((att) => (
-                  <li
-                    key={att.id}
-                    className="flex items-center justify-between rounded-xl border border-[var(--cg-border)] px-3 py-2"
+          {/* CHALLENGES TAB */}
+          {activeTab === "challenges" && (
+            <div className="flex flex-col gap-4">
+              {challengeMsg && (
+                <StatusBanner
+                  variant="success"
+                  title="Challenge update"
+                  description={challengeMsg}
+                />
+              )}
+              {templates.map((tpl) => {
+                const submitted = submissions.find((s) => s.templateId === tpl.id);
+                return (
+                  <form
+                    key={tpl.id}
+                    onSubmit={(e) => void handleSubmitChallenge(tpl.id, e)}
+                    className="flex flex-col gap-3 rounded-2xl border border-[var(--cg-border)] bg-[var(--cg-surface)] p-5 shadow-sm"
                   >
-                    <span className="capitalize text-[var(--cg-text-muted)]">
-                      {att.status}
-                    </span>
-                    <span className="font-semibold tabular-nums text-[var(--cg-primary)]">
-                      {att.score !== null ? `${att.score}%` : "Pending"}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </section>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-[var(--cg-mint-glow)] px-2.5 py-0.5 font-label text-[11px] font-semibold capitalize text-[var(--cg-on-mint)]">
+                        <Layers className="h-3 w-3" aria-hidden="true" />
+                        {tpl.difficulty}
+                      </span>
+                      {submitted && (
+                        <span className="text-xs font-semibold text-[var(--cg-success)]">
+                          {submitted.status}
+                        </span>
+                      )}
+                    </div>
+                    <h2 className="font-headline text-base font-bold text-[var(--cg-text)]">
+                      {tpl.title}
+                    </h2>
+                    <p className="font-body text-xs text-[var(--cg-text-muted)]">
+                      {tpl.problemStatement}
+                    </p>
+                    <input
+                      type="url"
+                      placeholder="GitHub repository URL (optional)"
+                      value={challengeUrls[tpl.id] ?? ""}
+                      onChange={(e) =>
+                        setChallengeUrls((p) => ({ ...p, [tpl.id]: e.target.value }))
+                      }
+                      className="rounded-xl border border-[var(--cg-border)] bg-[var(--cg-background)] px-3 py-2 text-xs"
+                    />
+                    <textarea
+                      required
+                      minLength={10}
+                      rows={2}
+                      placeholder="Implementation notes & verification results..."
+                      value={challengeNotes[tpl.id] ?? ""}
+                      onChange={(e) =>
+                        setChallengeNotes((p) => ({ ...p, [tpl.id]: e.target.value }))
+                      }
+                      className="rounded-xl border border-[var(--cg-border)] bg-[var(--cg-background)] px-3 py-2 text-xs"
+                    />
+                    <button
+                      type="submit"
+                      disabled={submittingChallengeId === tpl.id}
+                      className="rounded-full bg-[var(--cg-primary)] px-4 py-2 font-label text-xs font-semibold text-[var(--cg-on-primary)]"
+                    >
+                      {submittingChallengeId === tpl.id
+                        ? "Submitting..."
+                        : "Submit Challenge"}
+                    </button>
+                  </form>
+                );
+              })}
+            </div>
+          )}
+
+          {/* ASSESSMENTS TAB */}
+          {activeTab === "assessments" && (
+            <div className="flex flex-col gap-4">
+              {assessmentsLoading && (
+                <StatusBanner variant="loading" title="Loading assessments..." />
+              )}
+              {assessmentsError && (
+                <StatusBanner
+                  variant="error"
+                  title="Assessment error"
+                  description={assessmentsError}
+                />
+              )}
+              {resultMsg && (
+                <StatusBanner
+                  variant="success"
+                  title="Assessment result"
+                  description={resultMsg}
+                />
+              )}
+              {assessments.map((a) => (
+                <form
+                  key={a.id}
+                  onSubmit={(e) => void handleSubmitAssessment(a.id, e)}
+                  className="flex flex-col gap-4 rounded-2xl border border-[var(--cg-border)] bg-[var(--cg-surface)] p-5 shadow-sm"
+                >
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h2 className="font-headline text-base font-bold text-[var(--cg-text)]">
+                        {a.title}
+                      </h2>
+                      <p className="text-xs capitalize text-[var(--cg-text-muted)]">
+                        {a.kind} · Pass score {a.passingScore}%
+                      </p>
+                    </div>
+                    <ClipboardCheck
+                      className="h-5 w-5 text-[var(--cg-primary)]"
+                      aria-hidden="true"
+                    />
+                  </div>
+                  {a.questions.map((q, idx) => (
+                    <fieldset
+                      key={q.id}
+                      className="space-y-2 border-t border-[var(--cg-border)] pt-3"
+                    >
+                      <legend className="text-xs font-semibold text-[var(--cg-text)]">
+                        {idx + 1}. {q.prompt}
+                      </legend>
+                      {q.questionType === "short_answer" ||
+                      q.questionType === "coding" ? (
+                        <textarea
+                          rows={2}
+                          value={answers[q.id] ?? ""}
+                          onChange={(e) =>
+                            setAnswers((p) => ({ ...p, [q.id]: e.target.value }))
+                          }
+                          className="w-full rounded-xl border border-[var(--cg-border)] bg-[var(--cg-background)] p-2 text-xs"
+                        />
+                      ) : (
+                        <div className="space-y-1.5">
+                          {q.options.map((opt) => (
+                            <label
+                              key={opt.key}
+                              className="flex cursor-pointer items-center gap-2 rounded-xl border border-[var(--cg-border)] px-3 py-2 text-xs"
+                            >
+                              <input
+                                type="radio"
+                                name={`q-${q.id}`}
+                                value={opt.key}
+                                checked={answers[q.id] === opt.key}
+                                onChange={(e) =>
+                                  setAnswers((p) => ({
+                                    ...p,
+                                    [q.id]: e.target.value,
+                                  }))
+                                }
+                              />
+                              <span>{opt.label}</span>
+                            </label>
+                          ))}
+                        </div>
+                      )}
+                    </fieldset>
+                  ))}
+                  <button
+                    type="submit"
+                    className="rounded-full bg-[var(--cg-primary)] px-4 py-2.5 font-label text-xs font-semibold text-[var(--cg-on-primary)]"
+                  >
+                    Submit Assessment
+                  </button>
+                </form>
+              ))}
+
+              {attempts.length > 0 && (
+                <section className="space-y-2 rounded-2xl border border-[var(--cg-border)] bg-[var(--cg-surface)] p-4 shadow-xs">
+                  <h3 className="font-headline text-sm font-bold text-[var(--cg-text)]">
+                    Recent Attempts ({attempts.length})
+                  </h3>
+                  <ul className="space-y-1.5 text-xs">
+                    {attempts.slice(0, 5).map((att) => (
+                      <li
+                        key={att.id}
+                        className="flex items-center justify-between rounded-xl border border-[var(--cg-border)] px-3 py-2"
+                      >
+                        <span className="capitalize text-[var(--cg-text-muted)]">
+                          {att.status}
+                        </span>
+                        <span className="font-semibold tabular-nums text-[var(--cg-primary)]">
+                          {att.score !== null ? `${att.score}%` : "Pending"}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+            </div>
           )}
         </div>
       )}
@@ -899,7 +804,7 @@ export default function StudioPage() {
     <Suspense
       fallback={
         <div className="mx-auto w-full max-w-md">
-          <StatusBanner variant="loading" title="Loading Studio..." />
+          <StatusBanner variant="loading" title="Loading Project Hub..." />
         </div>
       }
     >

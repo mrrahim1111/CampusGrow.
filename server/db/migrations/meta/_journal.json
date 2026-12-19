@@ -43,6 +43,13 @@
       "when": 1797681527216,
       "tag": "0005_remarkable_bushwacker",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797696272113,
+      "tag": "0006_yielding_toad_men",
+      "breakpoints": true
     }
   ]
 }
