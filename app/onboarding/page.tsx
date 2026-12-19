@@ -72,6 +72,10 @@ export default function OnboardingPage() {
         ]);
 
         if (!active) return;
+        if (profileRes.profile?.onboardingStep === "completed") {
+          router.replace("/dashboard");
+          return;
+        }
         setEmail(profileRes.account.email);
         setFullName(profileRes.profile?.fullName ?? profileRes.account.name ?? "");
         setDateOfBirth(profileRes.profile?.dateOfBirth ?? "");
@@ -99,7 +103,7 @@ export default function OnboardingPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [router]);
 
   const derivedAge = useMemo(() => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth)) return null;
