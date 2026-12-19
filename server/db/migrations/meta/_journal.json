@@ -1,0 +1,41 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1796819649102,
+      "tag": "0000_silly_loners",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797615667176,
+      "tag": "0001_chunky_skullbuster",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797616101280,
+      "tag": "0002_tiny_speedball",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797656917385,
+      "tag": "0003_backend_completion_notifications_storage_modes",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797665616663,
+      "tag": "0004_magenta_talkback",
+      "breakpoints": true
+    }
+  ]
+}

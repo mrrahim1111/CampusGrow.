@@ -1,0 +1,91 @@
+/* CampusGrow brand tokens. Import this file before component styles. */
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+
+  /* Primary colours from the CampusGrow reference palette. */
+  --cg-main-background: #F5FBF6;
+  --cg-mint-green: #E8F5E9;
+  --cg-soft-green: #B9E4C9;
+  --cg-fresh-green: #75C99A;
+  --cg-emerald-green: #16865A;
+  --cg-deep-green: #102B24;
+  --cg-secondary-text: #557267;
+
+  /* Semantic light-theme tokens. */
+  --cg-background: var(--cg-main-background);
+  --cg-surface: #FFFFFF;
+  --cg-surface-muted: var(--cg-mint-green);
+  --cg-surface-highlight: #DDF0E3;
+  --cg-text: var(--cg-deep-green);
+  --cg-text-muted: var(--cg-secondary-text);
+  --cg-primary: var(--cg-emerald-green);
+  --cg-primary-hover: #116F4B;
+  --cg-on-primary: #FFFFFF;
+  --cg-primary-soft: var(--cg-soft-green);
+  --cg-accent: var(--cg-fresh-green);
+  --cg-border: #CFDED3;
+  --cg-focus: var(--cg-emerald-green);
+  --cg-code-background: #102B24;
+  --cg-code-text: #F5FBF6;
+
+  /* Supporting status colours, reserved for meaning. */
+  --cg-success: #16865A;
+  --cg-warning: #8A5B00;
+  --cg-danger: #A33D3D;
+  --cg-info: #286B70;
+
+  /* Stitch mobile hero, navy surface & mint-glow tokens (light mode). */
+  --cg-navy: #101C35;
+  --cg-emerald-accent: #00A878;
+  --cg-mint-glow: #B8F2D0;
+  --cg-on-mint: #002114;
+  --cg-hero-bg: #101C35;
+  --cg-hero-text: #FFFFFF;
+  --cg-hero-muted: #DCE5E2;
+  --cg-hero-accent: #B8F2D0;
+  --cg-cta-dark-bg: #101C35;
+  --cg-cta-dark-text: #FFFFFF;
+  --cg-progress-track: #DCE5E2;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* Graphite + Emerald dark-mode palette. */
+  --cg-background: #101214;
+  --cg-surface: #191C1F;
+  --cg-surface-muted: #23272A;
+  --cg-surface-highlight: #2B3134;
+  --cg-text: #F0F3F1;
+  --cg-text-muted: #AAB2AD;
+  --cg-primary: #75C99A;
+  --cg-primary-hover: #8BD5AA;
+  --cg-on-primary: #102B24;
+  --cg-primary-soft: #263C2E;
+  --cg-accent: #B9E4C9;
+  --cg-border: #39413C;
+  --cg-progress-track: #252A28;
+  --cg-focus: #9BE0B3;
+  --cg-code-background: #080D0A;
+  --cg-code-text: #E8F5E9;
+
+  --cg-navy: #102B24;
+  --cg-emerald-accent: #75C99A;
+  --cg-mint-glow: #263C2E;
+  --cg-on-mint: #E8F5E9;
+  --cg-hero-bg: #191C1F;
+  --cg-hero-text: #F0F3F1;
+  --cg-hero-muted: #AAB2AD;
+  --cg-hero-accent: #75C99A;
+  --cg-cta-dark-bg: #75C99A;
+  --cg-cta-dark-text: #102B24;
+
+  --cg-success: #8BD5AA;
+  --cg-warning: #F2C66D;
+  --cg-danger: #F09A91;
+  --cg-info: #8BCED0;
+}
+
+/* Use semantic tokens in components rather than hardcoding colours. */
