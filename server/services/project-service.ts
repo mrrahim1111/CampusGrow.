@@ -115,6 +115,7 @@ export async function createStudentProject(userId: string, input: unknown) {
       path: stored.normalizedPath,
       mimeType: stored.mimeType,
       storageKey: stored.storageKey,
+      contentText: file.content,
       sizeBytes: stored.sizeBytes,
       sha256: stored.sha256,
     });
@@ -177,8 +178,9 @@ export async function getStudentProjectFile(
   if (!file) {
     throw new AppError("NOT_FOUND", "Project file not found.", 404);
   }
-  const content = await readPrivateProjectFile(file.storageKey);
-  if (content === null) {
+  const storedContent = await readPrivateProjectFile(file.storageKey);
+  const content = storedContent ?? file.contentText;
+  if (content === null || content === undefined) {
     throw new AppError("NOT_FOUND", "Project file object missing in storage.", 404);
   }
   return { file, content };
@@ -216,6 +218,7 @@ export async function saveStudentProjectFile(
     path: stored.normalizedPath,
     mimeType: stored.mimeType,
     storageKey: stored.storageKey,
+    contentText: parsed.data.content,
     sizeBytes: stored.sizeBytes,
     sha256: stored.sha256,
   });
@@ -281,6 +284,7 @@ async function executeGenerationJob(params: {
         path: stored.normalizedPath,
         mimeType: stored.mimeType,
         storageKey: stored.storageKey,
+        contentText: file.content,
         sizeBytes: stored.sizeBytes,
         sha256: stored.sha256,
       });

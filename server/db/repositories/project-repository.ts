@@ -34,7 +34,17 @@ export async function getOwnedProjectDetails(userId: string, projectId: string) 
   const db = getDb();
   const [files, jobs, runs] = await Promise.all([
     db
-      .select()
+      .select({
+        id: projectFiles.id,
+        projectId: projectFiles.projectId,
+        userId: projectFiles.userId,
+        path: projectFiles.path,
+        mimeType: projectFiles.mimeType,
+        storageKey: projectFiles.storageKey,
+        sizeBytes: projectFiles.sizeBytes,
+        sha256: projectFiles.sha256,
+        updatedAt: projectFiles.updatedAt,
+      })
       .from(projectFiles)
       .where(
         and(
@@ -167,6 +177,7 @@ export async function upsertProjectFileRecord(data: {
   path: string;
   mimeType: string;
   storageKey: string;
+  contentText?: string;
   sizeBytes: number;
   sha256: string;
 }) {
@@ -183,6 +194,7 @@ export async function upsertProjectFileRecord(data: {
       set: {
         mimeType: data.mimeType,
         storageKey: data.storageKey,
+        ...(data.contentText !== undefined ? { contentText: data.contentText } : {}),
         sizeBytes: data.sizeBytes,
         sha256: data.sha256,
         updatedAt: now,

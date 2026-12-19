@@ -253,6 +253,9 @@ function getStorageRoot(): string {
   if (CAMPUSGROW_STORAGE_DIR?.trim()) {
     return path.resolve(CAMPUSGROW_STORAGE_DIR.trim());
   }
+  if (process.env.VERCEL) {
+    return path.join("/tmp", ".campusgrow-storage");
+  }
   return path.resolve(process.cwd(), ".campusgrow-storage");
 }
 

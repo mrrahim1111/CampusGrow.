@@ -13,6 +13,7 @@ import {
   History,
   Layers,
   Play,
+  Search,
   Sparkles,
   Zap,
 } from "lucide-react";
@@ -107,6 +108,7 @@ function StudioContent() {
   const [runtime, setRuntime] = useState<"node22" | "python312">("node22");
   const [creating, setCreating] = useState(false);
   const [hubNotice, setHubNotice] = useState<string | null>(null);
+  const [workspaceQuery, setWorkspaceQuery] = useState("");
 
   // Challenges state
   const [templates, setTemplates] = useState<ProjectTemplateRow[]>([]);
@@ -616,9 +618,33 @@ function StudioContent() {
       {activeTab === "workspace" && (
         <div className="flex flex-col gap-5">
           <section className="flex flex-col gap-3">
-            <h2 className="font-headline text-lg font-bold text-[var(--cg-text)]">
-              Saved Projects ({projects.length})
-            </h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-headline text-lg font-bold text-[var(--cg-text)]">
+                Saved Projects ({projects.length})
+              </h2>
+              <button
+                type="button"
+                onClick={() => setActiveTab("projects")}
+                className="inline-flex items-center gap-1 rounded-full bg-[var(--cg-primary)] px-3 py-1.5 font-label text-xs font-semibold text-[var(--cg-on-primary)]"
+              >
+                <Zap className="h-3 w-3" aria-hidden="true" />
+                New in Project Hub
+              </button>
+            </div>
+
+            {projects.length > 0 && (
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--cg-text-muted)]" aria-hidden="true" />
+                <input
+                  type="search"
+                  value={workspaceQuery}
+                  onChange={(e) => setWorkspaceQuery(e.target.value)}
+                  placeholder="Search saved workspace projects..."
+                  className="w-full rounded-xl border border-[var(--cg-border)] bg-[var(--cg-surface)] py-2 pl-9 pr-3 text-xs"
+                />
+              </div>
+            )}
+
             {projectsLoading ? (
               <StatusBanner variant="loading" title="Loading projects..." />
             ) : projects.length === 0 ? (
@@ -628,25 +654,35 @@ function StudioContent() {
                 description="Use Project Hub to scaffold your first coding project."
               />
             ) : (
-              projects.map((p) => (
-                <Link
-                  key={p.id}
-                  href={`/projects/${p.id}`}
-                  className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--cg-border)] bg-[var(--cg-surface)] p-4 shadow-xs hover:border-[var(--cg-emerald-accent)]"
-                >
-                  <div className="min-w-0">
-                    <h3 className="font-title truncate text-sm font-semibold text-[var(--cg-text)]">
-                      {p.title}
-                    </h3>
-                    <p className="mt-0.5 truncate text-xs text-[var(--cg-text-muted)]">
-                      {p.description || "No description"}
-                    </p>
-                  </div>
-                  <span className="shrink-0 rounded-full bg-[var(--cg-mint-glow)] px-2.5 py-0.5 font-label text-[11px] font-semibold capitalize text-[var(--cg-on-mint)]">
-                    v{p.version ?? 1} · {p.status}
-                  </span>
-                </Link>
-              ))
+              projects
+                .filter((p) => {
+                  const q = workspaceQuery.trim().toLowerCase();
+                  if (!q) return true;
+                  return (
+                    p.title.toLowerCase().includes(q) ||
+                    p.description.toLowerCase().includes(q) ||
+                    p.runtime.toLowerCase().includes(q)
+                  );
+                })
+                .map((p) => (
+                  <Link
+                    key={p.id}
+                    href={`/projects/${p.id}`}
+                    className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--cg-border)] bg-[var(--cg-surface)] p-4 shadow-xs hover:border-[var(--cg-emerald-accent)]"
+                  >
+                    <div className="min-w-0">
+                      <h3 className="font-title truncate text-sm font-semibold text-[var(--cg-text)]">
+                        {p.title}
+                      </h3>
+                      <p className="mt-0.5 truncate text-xs text-[var(--cg-text-muted)]">
+                        {p.description || "Open folders and files in Workspace"} · {p.runtime}
+                      </p>
+                    </div>
+                    <span className="shrink-0 rounded-full bg-[var(--cg-mint-glow)] px-2.5 py-0.5 font-label text-[11px] font-semibold capitalize text-[var(--cg-on-mint)]">
+                      v{p.version ?? 1} · {p.status}
+                    </span>
+                  </Link>
+                ))
             )}
           </section>
 

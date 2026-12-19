@@ -59,6 +59,7 @@ export const projectFiles = pgTable(
     path: text("path").notNull(),
     mimeType: text("mime_type").notNull().default("text/plain"),
     storageKey: text("storage_key").notNull(),
+    contentText: text("content_text"),
     sizeBytes: integer("size_bytes").notNull().default(0),
     sha256: text("sha256").notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true })
