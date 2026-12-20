@@ -174,6 +174,16 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
       return;
     }
 
+    const androidBridge = (
+      window as unknown as {
+        CampusGrowAndroid?: { startOAuth?: (p: string) => void };
+      }
+    ).CampusGrowAndroid;
+    if (androidBridge?.startOAuth) {
+      androidBridge.startOAuth(provider);
+      return;
+    }
+
     try {
       await authClient.signIn.social({
         provider,

@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="colorPrimary">#00B96B</color>
+    <color name="colorPrimary">#00A878</color>
+    <color name="colorNavy">#101C35</color>
+    <color name="statusBarColor">#F6FAF8</color>
     <color name="navigationBarColor">#FFFFFF</color>
-    <color name="splashBackground">#DDF8EC</color>
+    <color name="splashBackground">#EFEDE6</color>
+    <color name="offlineBackground">#F6FAF8</color>
 </resources>

@@ -32,7 +32,7 @@ const nextConfig: NextConfig = {
           },
           {
             key: "Content-Disposition",
-            value: 'attachment; filename="CampusGrow-v0.1.0-review.apk"',
+            value: 'attachment; filename="CampusGrow-v0.2.0.apk"',
           },
         ],
       },
