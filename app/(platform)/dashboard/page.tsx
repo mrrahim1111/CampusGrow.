@@ -197,8 +197,8 @@ export default function DashboardPage() {
             </p>
           </div>
 
-          <div className="pointer-events-none shrink-0 select-none">
-            <MentorRobotThumbsUp className="h-28 w-28 sm:h-32 sm:w-32" />
+          <div className="pointer-events-none -my-3 -mr-3 shrink-0 select-none sm:-my-4 sm:-mr-4">
+            <MentorRobotThumbsUp className="h-36 w-36 sm:h-40 sm:w-40" />
           </div>
         </article>
       </section>
@@ -373,8 +373,8 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          <div className="pointer-events-none shrink-0 select-none">
-            <MentorRobotWave className="h-28 w-36 sm:h-32 sm:w-40" />
+          <div className="pointer-events-none -my-3 -mr-3 shrink-0 select-none sm:-my-4 sm:-mr-4">
+            <MentorRobotWave className="h-40 w-40 sm:h-44 sm:w-44" />
           </div>
         </article>
       </section>
