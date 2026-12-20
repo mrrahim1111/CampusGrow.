@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: campusgrow-execution-runner
+    runtime: docker
+    plan: free
+    rootDir: services/execution-runner
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: EXECUTION_RUNNER_TOKEN
+        sync: false
