@@ -3,23 +3,14 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { AppError } from "@/lib/errors";
 import { encryptProviderSecret, maskSecret } from "@/server/ai/crypto";
-import { AI_PROVIDER_CATALOG, type AiProviderSlug } from "@/server/ai/providers";
+import { AI_PROVIDER_CATALOG, AI_PROVIDER_SLUGS, type AiProviderSlug } from "@/server/ai/providers";
 import { testAiProviderHealth } from "@/server/ai/router";
 import { requireAdminSession } from "@/server/auth/session";
 import { getDb } from "@/server/db";
 import { aiExecutions, aiProviders } from "@/server/db/schema";
 import { handleApiRoute } from "@/server/http/handler";
 
-const providerSlugSchema = z.enum([
-  "gemini",
-  "groq",
-  "openrouter",
-  "mistral",
-  "cloudflare",
-  "nvidia",
-  "cohere",
-  "ollama",
-]);
+const providerSlugSchema = z.enum(AI_PROVIDER_SLUGS);
 
 const providerUpsertSchema = z.object({
   slug: providerSlugSchema,

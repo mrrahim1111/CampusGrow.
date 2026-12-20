@@ -32,8 +32,14 @@ const serverEnvSchema = z.object({
   MICROSOFT_CLIENT_SECRET: z.string().optional(),
   GEMINI_API_KEY: z.string().optional(),
   GEMINI_MODEL: z.string().optional(),
+  OPENAI_API_KEY: z.string().optional(),
+  ANTHROPIC_API_KEY: z.string().optional(),
+  DEEPSEEK_API_KEY: z.string().optional(),
   GROQ_API_KEY: z.string().optional(),
+  CEREBRAS_API_KEY: z.string().optional(),
   OPENROUTER_API_KEY: z.string().optional(),
+  XAI_API_KEY: z.string().optional(),
+  HUGGINGFACE_API_KEY: z.string().optional(),
   MISTRAL_API_KEY: z.string().optional(),
   CLOUDFLARE_ACCOUNT_ID: z.string().optional(),
   CLOUDFLARE_API_TOKEN: z.string().optional(),
@@ -97,8 +103,14 @@ export interface ProviderReadiness {
   aiProviders?: {
     configured: boolean;
     gemini: boolean;
+    openai: boolean;
+    anthropic: boolean;
+    deepseek: boolean;
     groq: boolean;
+    cerebras: boolean;
     openrouter: boolean;
+    xai: boolean;
+    huggingface: boolean;
     mistral: boolean;
     cloudflare: boolean;
     nvidia: boolean;
@@ -132,8 +144,14 @@ export interface ProviderReadiness {
 export function getProviderReadiness(env: ServerEnv = getServerEnv()): ProviderReadiness {
   const gemini = Boolean(env.GEMINI_API_KEY?.trim());
   const ollama = Boolean(env.OLLAMA_BASE_URL?.trim());
+  const openai = Boolean(env.OPENAI_API_KEY?.trim());
+  const anthropic = Boolean(env.ANTHROPIC_API_KEY?.trim());
+  const deepseek = Boolean(env.DEEPSEEK_API_KEY?.trim());
   const groq = Boolean(env.GROQ_API_KEY?.trim());
+  const cerebras = Boolean(env.CEREBRAS_API_KEY?.trim());
   const openrouter = Boolean(env.OPENROUTER_API_KEY?.trim());
+  const xai = Boolean(env.XAI_API_KEY?.trim());
+  const huggingface = Boolean(env.HUGGINGFACE_API_KEY?.trim());
   const mistral = Boolean(env.MISTRAL_API_KEY?.trim());
   const cloudflare = Boolean(
     env.CLOUDFLARE_ACCOUNT_ID?.trim() && env.CLOUDFLARE_API_TOKEN?.trim(),
@@ -165,15 +183,27 @@ export function getProviderReadiness(env: ServerEnv = getServerEnv()): ProviderR
       configured:
         gemini ||
         ollama ||
+        openai ||
+        anthropic ||
+        deepseek ||
         groq ||
+        cerebras ||
         openrouter ||
+        xai ||
+        huggingface ||
         mistral ||
         cloudflare ||
         nvidia ||
         cohere,
       gemini,
+      openai,
+      anthropic,
+      deepseek,
       groq,
+      cerebras,
       openrouter,
+      xai,
+      huggingface,
       mistral,
       cloudflare,
       nvidia,

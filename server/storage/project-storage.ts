@@ -318,6 +318,77 @@ function resolveStorageDiskPath(storageKey: string): string {
   return target;
 }
 
+async function writeObjectBytes(
+  storageKey: string,
+  buffer: Buffer,
+  contentType: string,
+): Promise<void> {
+  const s3 = getRemoteS3Config();
+  if (s3) {
+    const res = await s3Request({
+      cfg: s3,
+      method: "PUT",
+      key: storageKey,
+      body: buffer,
+      contentType,
+    });
+    if (!res.ok) {
+      throw new AppError(
+        "PROVIDER_UNAVAILABLE",
+        `Object storage write failed (HTTP ${res.status}).`,
+        502,
+      );
+    }
+    return;
+  }
+  const diskPath = resolveStorageDiskPath(storageKey);
+  await mkdir(path.dirname(diskPath), { recursive: true });
+  await writeFile(diskPath, buffer);
+}
+
+async function readObjectBuffer(storageKey: string): Promise<Buffer | null> {
+  const s3 = getRemoteS3Config();
+  if (s3) {
+    const res = await s3Request({ cfg: s3, method: "GET", key: storageKey });
+    if (res.status === 404) return null;
+    if (!res.ok) {
+      throw new AppError(
+        "PROVIDER_UNAVAILABLE",
+        `Object storage read failed (HTTP ${res.status}).`,
+        502,
+      );
+    }
+    return Buffer.from(await res.arrayBuffer());
+  }
+
+  const diskPath = resolveStorageDiskPath(storageKey);
+  try {
+    return await readFile(/*turbopackIgnore: true*/ diskPath);
+  } catch {
+    return null;
+  }
+}
+
+export async function putPrivateBinaryObject(params: {
+  storageKey: string;
+  buffer: Buffer;
+  contentType: string;
+}): Promise<{ storageKey: string; sizeBytes: number; sha256: string }> {
+  const sha256 = sha256Hex(params.buffer);
+  await writeObjectBytes(params.storageKey, params.buffer, params.contentType);
+  return {
+    storageKey: params.storageKey,
+    sizeBytes: params.buffer.byteLength,
+    sha256,
+  };
+}
+
+export async function readPrivateBinaryObject(
+  storageKey: string,
+): Promise<Buffer | null> {
+  return readObjectBuffer(storageKey);
+}
+
 export async function putPrivateProjectFile(params: {
   userId: string;
   projectId: string;
@@ -348,27 +419,7 @@ export async function putPrivateProjectFile(params: {
   const mimeType = inferMimeType(normalizedPath);
   const sha256 = sha256Hex(buffer);
 
-  const s3 = getRemoteS3Config();
-  if (s3) {
-    const res = await s3Request({
-      cfg: s3,
-      method: "PUT",
-      key: storageKey,
-      body: buffer,
-      contentType: mimeType,
-    });
-    if (!res.ok) {
-      throw new AppError(
-        "PROVIDER_UNAVAILABLE",
-        `Object storage write failed (HTTP ${res.status}).`,
-        502,
-      );
-    }
-  } else {
-    const diskPath = resolveStorageDiskPath(storageKey);
-    await mkdir(path.dirname(diskPath), { recursive: true });
-    await writeFile(diskPath, buffer);
-  }
+  await writeObjectBytes(storageKey, buffer, mimeType);
 
   return {
     normalizedPath,
@@ -380,26 +431,8 @@ export async function putPrivateProjectFile(params: {
 }
 
 export async function readPrivateProjectFile(storageKey: string): Promise<string | null> {
-  const s3 = getRemoteS3Config();
-  if (s3) {
-    const res = await s3Request({ cfg: s3, method: "GET", key: storageKey });
-    if (res.status === 404) return null;
-    if (!res.ok) {
-      throw new AppError(
-        "PROVIDER_UNAVAILABLE",
-        `Object storage read failed (HTTP ${res.status}).`,
-        502,
-      );
-    }
-    return await res.text();
-  }
-
-  const diskPath = resolveStorageDiskPath(storageKey);
-  try {
-    return await readFile(/*turbopackIgnore: true*/ diskPath, "utf8");
-  } catch {
-    return null;
-  }
+  const buf = await readObjectBuffer(storageKey);
+  return buf ? buf.toString("utf8") : null;
 }
 
 export async function deletePrivateProjectFile(storageKey: string): Promise<void> {
@@ -436,14 +469,17 @@ export async function deleteProjectStorageFolder(
 
 export async function deleteUserStorageFolder(userId: string): Promise<void> {
   const safeUser = userId.replace(/[^a-zA-Z0-9_-]/g, "_");
-  const prefix = `projects/${safeUser}`;
+  const prefixes = [`projects/${safeUser}`, `mentor-attachments/${safeUser}`];
 
   const s3 = getRemoteS3Config();
   if (s3) {
-    await deleteRemotePrefix(s3, `${prefix}/`);
+    await Promise.all(prefixes.map((p) => deleteRemotePrefix(s3, `${p}/`)));
     return;
   }
 
-  const diskPath = resolveStorageDiskPath(prefix);
-  await rm(diskPath, { recursive: true, force: true });
+  await Promise.all(
+    prefixes.map((p) =>
+      rm(resolveStorageDiskPath(p), { recursive: true, force: true }),
+    ),
+  );
 }

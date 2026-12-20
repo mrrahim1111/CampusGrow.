@@ -2,7 +2,7 @@ export function AmbientProjectBackdrop() {
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none fixed inset-0 z-0 overflow-hidden opacity-75 dark:opacity-20"
+      className="pointer-events-none fixed inset-0 z-0 overflow-hidden opacity-75"
     >
       <div className="absolute -right-24 -top-24 h-72 w-72 rounded-full bg-[var(--cg-primary)]/10 blur-3xl" />
       <div className="absolute -left-24 top-64 h-64 w-64 rounded-full bg-[var(--cg-accent)]/15 blur-2xl" />

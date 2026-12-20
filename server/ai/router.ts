@@ -10,6 +10,7 @@ import {
   type AiTaskType,
   type UnifiedAiRequest,
   type UnifiedAiResponse,
+  callAnthropicProvider,
   callCohereProvider,
   callGeminiProvider,
   callOllamaProvider,
@@ -18,7 +19,113 @@ import {
   type EmbeddingResponse,
   generateEmbeddingWithProvider,
   streamTextWithProvider,
+  synthesizeSpeechWithGemini,
+  transcribeAudioWithProvider,
 } from "./providers";
+
+const providerHealthCache = new Map<
+  string,
+  { healthy: boolean; expiresAt: number }
+>();
+
+function isPermanentProviderError(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  const msg = err.message.toLowerCase();
+  return (
+    msg.includes("401") ||
+    msg.includes("402") ||
+    msg.includes("403") ||
+    msg.includes("billing") ||
+    msg.includes("unreachable")
+  );
+}
+
+function getCachedHealth(slug: string): boolean | null {
+  const entry = providerHealthCache.get(slug);
+  if (!entry) return null;
+  if (Date.now() > entry.expiresAt) {
+    providerHealthCache.delete(slug);
+    return null;
+  }
+  return entry.healthy;
+}
+
+function setCachedHealth(slug: string, healthy: boolean, ttlMs = 300_000) {
+  providerHealthCache.set(slug, { healthy, expiresAt: Date.now() + ttlMs });
+}
+
+async function probeCandidateQuickly(
+  candidate: ResolvedProviderCandidate,
+): Promise<boolean> {
+  if (process.env.NODE_ENV === "test") return true;
+  const cached = getCachedHealth(candidate.slug);
+  if (cached !== null) return cached;
+
+  try {
+    if (candidate.slug === "ollama") {
+      const res = await fetch(`${candidate.baseUrl}/api/tags`, {
+        signal: AbortSignal.timeout(400),
+      });
+      setCachedHealth(candidate.slug, res.ok, 60_000);
+      return res.ok;
+    }
+
+    if (candidate.slug === "cloudflare") {
+      const res = await fetch(
+        `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(candidate.extraConfig.accountId ?? "")}/ai/models/search?per_page=1`,
+        {
+          headers: { Authorization: `Bearer ${candidate.apiKey.trim()}` },
+          signal: AbortSignal.timeout(2_500),
+        },
+      );
+      const ok = res.ok;
+      setCachedHealth(candidate.slug, ok, 300_000);
+      return ok;
+    }
+
+    if (candidate.slug === "mistral") {
+      const res = await fetch(`${candidate.baseUrl}/chat/completions`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${candidate.apiKey.trim()}`,
+        },
+        signal: AbortSignal.timeout(2_500),
+        body: JSON.stringify({
+          model: candidate.defaultModelId,
+          messages: [{ role: "user", content: "ok" }],
+          max_tokens: 1,
+        }),
+      });
+      const ok = res.ok || res.status === 429;
+      setCachedHealth(candidate.slug, ok, 300_000);
+      return ok;
+    }
+  } catch {
+    if (candidate.slug === "ollama") {
+      setCachedHealth(candidate.slug, false, 60_000);
+      return false;
+    }
+  }
+
+  return true;
+}
+
+export async function listHealthyProviderCandidates(
+  taskType: AiTaskType = "coding",
+  freeFirst = true,
+): Promise<ResolvedProviderCandidate[]> {
+  const configured = await listConfiguredProviderCandidates(taskType, freeFirst);
+  if (process.env.NODE_ENV === "test") return configured;
+
+  const checks = await Promise.all(
+    configured.map(async (c) => ({
+      candidate: c,
+      ok: await probeCandidateQuickly(c),
+    })),
+  );
+  return checks.filter((x) => x.ok).map((x) => x.candidate);
+}
 
 export interface ResolvedProviderCandidate {
   slug: AiProviderSlug;
@@ -39,6 +146,8 @@ export interface RouteOptions {
   projectId?: string;
   userId?: string;
   freeFirst?: boolean;
+  requireVision?: boolean;
+  signal?: AbortSignal;
 }
 
 function resolveEnvCredentials(slug: AiProviderSlug): {
@@ -59,6 +168,18 @@ function resolveEnvCredentials(slug: AiProviderSlug): {
       return { apiKey: env.GROQ_API_KEY?.trim() ?? "", extraConfig: {} };
     case "openrouter":
       return { apiKey: env.OPENROUTER_API_KEY?.trim() ?? "", extraConfig: {} };
+    case "cerebras":
+      return { apiKey: env.CEREBRAS_API_KEY?.trim() ?? "", extraConfig: {} };
+    case "huggingface":
+      return { apiKey: env.HUGGINGFACE_API_KEY?.trim() ?? "", extraConfig: {} };
+    case "openai":
+      return { apiKey: env.OPENAI_API_KEY?.trim() ?? "", extraConfig: {} };
+    case "anthropic":
+      return { apiKey: env.ANTHROPIC_API_KEY?.trim() ?? "", extraConfig: {} };
+    case "deepseek":
+      return { apiKey: env.DEEPSEEK_API_KEY?.trim() ?? "", extraConfig: {} };
+    case "xai":
+      return { apiKey: env.XAI_API_KEY?.trim() ?? "", extraConfig: {} };
     case "mistral":
       return { apiKey: env.MISTRAL_API_KEY?.trim() ?? "", extraConfig: {} };
     case "cloudflare":
@@ -221,6 +342,20 @@ async function invokeProvider(
         modelId,
         req,
       });
+    case "cerebras":
+    case "huggingface":
+    case "openai":
+    case "deepseek":
+    case "xai":
+      return callOpenAiCompatibleProvider({
+        providerSlug: candidate.slug,
+        endpointUrl: `${candidate.baseUrl}/chat/completions`,
+        apiKey: candidate.apiKey,
+        modelId,
+        req,
+      });
+    case "anthropic":
+      return callAnthropicProvider(candidate.apiKey, modelId, req);
     case "cohere":
       return callCohereProvider(candidate.apiKey, modelId, req);
     case "ollama":
@@ -292,7 +427,7 @@ export async function routeAiRequest(
   req: UnifiedAiRequest,
   options: RouteOptions = {},
 ): Promise<UnifiedAiResponse> {
-  const candidates = await listConfiguredProviderCandidates(
+  const candidates = await listHealthyProviderCandidates(
     options.taskType ?? "coding",
     options.freeFirst ?? true,
   );
@@ -337,6 +472,9 @@ export async function routeAiRequest(
       return result;
     } catch (err) {
       lastError = err;
+      if (isPermanentProviderError(err)) {
+        setCachedHealth(candidate.slug, false, 300_000);
+      }
       await recordExecutionTelemetry({
         options,
         providerSlug: candidate.slug,
@@ -449,49 +587,211 @@ export async function routeAiEmbedding(
   throw new AppError("PROVIDER_UNAVAILABLE", "All embedding providers failed.", 502);
 }
 
+export interface StreamRouterChunk {
+  providerSlug: AiProviderSlug;
+  modelId: string;
+  delta: string;
+  fallbackUsed: boolean;
+  requestedProvider?: AiProviderSlug;
+  requestedModel?: string;
+  fallbackReason?: string;
+}
+
+const STREAM_CAPABLE_SLUGS = new Set<AiProviderSlug>([
+  "gemini",
+  "groq",
+  "openrouter",
+  "cerebras",
+  "huggingface",
+  "mistral",
+  "nvidia",
+  "openai",
+  "anthropic",
+  "deepseek",
+  "xai",
+]);
+
+function supportsVisionForSlug(slug: AiProviderSlug, modelId: string): boolean {
+  const catalog = AI_PROVIDER_CATALOG.find((p) => p.slug === slug);
+  if (!catalog) return false;
+  const exact = catalog.defaultModels.find((m) => m.modelId === modelId);
+  if (exact) return Boolean(exact.supportsVision);
+  return slug === "gemini" || slug === "openai" || slug === "anthropic";
+}
+
 export async function* routeAiStream(
   req: UnifiedAiRequest,
   options: RouteOptions = {},
-): AsyncGenerator<{ providerSlug: AiProviderSlug; modelId: string; delta: string }, void, unknown> {
-  const candidates = await listConfiguredProviderCandidates(
-    options.taskType ?? "coding",
+): AsyncGenerator<StreamRouterChunk, void, unknown> {
+  const candidates = await listHealthyProviderCandidates(
+    options.taskType ?? "chat",
     options.freeFirst ?? true,
   );
   if (candidates.length === 0) {
     throw new AppError("PROVIDER_UNAVAILABLE", "No AI provider configured for streaming.", 503);
   }
 
-  const ordered = options.preferredProvider
+  const orderedBase = options.preferredProvider
     ? [
         ...candidates.filter((c) => c.slug === options.preferredProvider),
         ...candidates.filter((c) => c.slug !== options.preferredProvider),
       ]
     : candidates;
 
-  for (const candidate of ordered) {
+  const ordered = options.requireVision
+    ? orderedBase.filter((c) => supportsVisionForSlug(c.slug, options.preferredModel ?? c.defaultModelId))
+    : orderedBase;
+
+  if (ordered.length === 0) {
+    throw new AppError(
+      "BAD_REQUEST",
+      "None of the currently configured AI providers support image attachments. Configure Gemini, OpenAI, or Claude, or remove the image attachment.",
+      400,
+    );
+  }
+
+  let failureReason: string | undefined;
+  let lastError: unknown = null;
+
+  for (let idx = 0; idx < ordered.length; idx += 1) {
+    if (options.signal?.aborted) {
+      return;
+    }
+    const candidate = ordered[idx]!;
     const modelId =
       options.preferredProvider === candidate.slug && options.preferredModel
         ? options.preferredModel
         : candidate.defaultModelId;
+    const isFallback =
+      idx > 0 ||
+      Boolean(
+        options.preferredProvider && candidate.slug !== options.preferredProvider,
+      );
+
     try {
-      if (["gemini", "groq", "openrouter", "mistral", "nvidia"].includes(candidate.slug)) {
+      if (STREAM_CAPABLE_SLUGS.has(candidate.slug)) {
+        let emitted = false;
         for await (const delta of streamTextWithProvider({
           providerSlug: candidate.slug,
           baseUrl: candidate.baseUrl,
           apiKey: candidate.apiKey,
           modelId,
           req,
+          signal: options.signal,
         })) {
-          yield { providerSlug: candidate.slug, modelId, delta };
+          emitted = true;
+          yield {
+            providerSlug: candidate.slug,
+            modelId,
+            delta,
+            fallbackUsed: isFallback,
+            requestedProvider: options.preferredProvider,
+            requestedModel: options.preferredModel,
+            fallbackReason: isFallback ? failureReason : undefined,
+          };
+        }
+        if (!emitted && !options.signal?.aborted) {
+          throw new AppError("PROVIDER_UNAVAILABLE", `${candidate.slug} stream ended empty.`, 502);
         }
         return;
       }
+
       const res = await invokeProvider(candidate, modelId, req);
-      yield { providerSlug: res.providerSlug, modelId: res.modelId, delta: res.text };
+      yield {
+        providerSlug: res.providerSlug,
+        modelId: res.modelId,
+        delta: res.text,
+        fallbackUsed: isFallback,
+        requestedProvider: options.preferredProvider,
+        requestedModel: options.preferredModel,
+        fallbackReason: isFallback ? failureReason : undefined,
+      };
       return;
-    } catch {
-      // fall back cleanly to next provider
+    } catch (err) {
+      if (options.signal?.aborted) {
+        return;
+      }
+      lastError = err;
+      if (isPermanentProviderError(err)) {
+        setCachedHealth(candidate.slug, false, 300_000);
+      }
+      failureReason =
+        err instanceof Error ? err.message : `${candidate.displayName} unavailable`;
+      await recordExecutionTelemetry({
+        options,
+        providerSlug: candidate.slug,
+        modelId,
+        status: "failed",
+        errorMessage: failureReason.slice(0, 300),
+      });
     }
   }
+
+  if (lastError instanceof AppError) throw lastError;
   throw new AppError("PROVIDER_UNAVAILABLE", "All streaming AI providers failed.", 502);
+}
+
+export async function routeAudioTranscription(params: {
+  audioBuffer: Buffer;
+  mimeType: string;
+  language?: string;
+}): Promise<{ transcript: string; providerSlug: "groq" | "openai" | "gemini" }> {
+  const candidates = await listConfiguredProviderCandidates("chat", true);
+  const voiceOrder = candidates.filter(
+    (c): c is ResolvedProviderCandidate & { slug: "groq" | "openai" | "gemini" } =>
+      c.slug === "groq" || c.slug === "gemini" || c.slug === "openai",
+  );
+
+  if (voiceOrder.length === 0) {
+    throw new AppError(
+      "PROVIDER_UNAVAILABLE",
+      "Voice transcription requires GEMINI_API_KEY, GROQ_API_KEY, or OPENAI_API_KEY.",
+      503,
+    );
+  }
+
+  let lastErr: unknown = null;
+  for (const candidate of voiceOrder) {
+    try {
+      const transcript = await transcribeAudioWithProvider({
+        providerSlug: candidate.slug,
+        apiKey: candidate.apiKey,
+        audioBuffer: params.audioBuffer,
+        mimeType: params.mimeType,
+        language: params.language,
+      });
+      if (transcript) {
+        return { transcript, providerSlug: candidate.slug };
+      }
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+
+  if (lastErr instanceof AppError) throw lastErr;
+  throw new AppError(
+    "PROVIDER_UNAVAILABLE",
+    "Could not transcribe spoken audio cleanly. Please try again.",
+    502,
+  );
+}
+
+export async function routeNeuralSpeech(params: {
+  text: string;
+  voiceName?: "Kore" | "Puck" | "Aoede";
+}): Promise<Buffer> {
+  const candidates = await listConfiguredProviderCandidates("chat", true);
+  const gemini = candidates.find((c) => c.slug === "gemini");
+  if (!gemini) {
+    throw new AppError(
+      "PROVIDER_UNAVAILABLE",
+      "Neural TTS requires GEMINI_API_KEY configured on the server.",
+      503,
+    );
+  }
+  return synthesizeSpeechWithGemini({
+    apiKey: gemini.apiKey,
+    text: params.text,
+    voiceName: params.voiceName,
+  });
 }

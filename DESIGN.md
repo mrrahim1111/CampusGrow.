@@ -1,7 +1,7 @@
 # CampusGrow Mobile Design System (`DESIGN.md`)
 
 **Tagline:** `Grow Beyond the Classroom.`  
-**Source of Truth:** Derived from the exported Stitch mobile design artifacts (`stitch_campusgrow_mobile_app_ui.zip`) combined with CampusGrow's original brand logo assets and Graphite + Emerald dark mode tokens.
+**Source of Truth:** Derived from the exported Stitch mobile design artifacts (`stitch_campusgrow_mobile_app_ui.zip`) combined with CampusGrow's original brand logo assets (light-mode only).
 
 ---
 
@@ -19,7 +19,7 @@
 
 ## 2. Colours
 
-All components consume CSS semantic variables from [`styles/tokens.css`](styles/tokens.css) so both light mode and Graphite + Emerald dark mode stay consistent and accessible (WCAG AA contrast).
+All components consume CSS semantic variables from [`styles/tokens.css`](styles/tokens.css) using CampusGrow's light mint-and-emerald palette (WCAG AA contrast).
 
 ### 2.1 Stitch Reference Palette (Light Canvas & Brand Accents)
 
@@ -37,13 +37,9 @@ All components consume CSS semantic variables from [`styles/tokens.css`](styles/
 | Body Muted (`--cg-text-muted`) | `#557267` / `#434847` | Supporting metadata, subtitles |
 | Deep Text (`--cg-text`) | `#102B24` / `#101C35` | High-contrast body copy and titles |
 
-### 2.2 Semantic Status & Dark Mode
+### 2.2 Semantic Status Tokens
 
 - **Light Status Tokens:** Success `#16865A`, Warning `#8A5B00`, Danger `#A33D3D` (also unread notification dot), Info `#286B70`.
-- **Dark Mode (`[data-theme="dark"]` — Graphite + Emerald):**
-  - Page background `#101214`, Main surface `#191C1F`, Muted surface `#23272A`, Highlight surface `#2B3134`
-  - Main text `#F0F3F1`, Muted text `#AAB2AD`, Primary `#75C99A`, Primary Hover `#8BD5AA`, On-Primary `#102B24`
-  - Soft Green `#B9E4C9`, Border `#39413C`, Progress track `#252A28`, Code bg `#080D0A`, Code text `#E8F5E9`
 
 ---
 
@@ -91,15 +87,15 @@ All components consume CSS semantic variables from [`styles/tokens.css`](styles/
 ## 5. Core Components
 
 ### 5.1 Cards
-- **Welcome & AI Mentor Banner (`card-gradient-banner`):** `rounded-[24px]`–`rounded-[28px]`, mint-to-emerald gradient (`from-[#B8F2D0]/85 via-[#E8F5E9]/85 to-[#75C99A]/30` in light mode; Graphite + Emerald soft gradient in dark mode), subtle emerald border, mascot illustration anchored right.
-- **Hero Action Card (`card-action-navy`):** Deep Navy (`#101C35`) in light mode (highlighted Graphite card with emerald border in dark mode), `rounded-[24px]`, crisp white/mint text, embedded frosted metric strip (`bg-white/10 rounded-xl border border-white/10`), SVG radial progress ring, and footer action bar.
+- **Welcome & AI Mentor Banner (`card-gradient-banner`):** `rounded-[24px]`–`rounded-[28px]`, mint-to-emerald gradient (`from-[#B8F2D0]/85 via-[#E8F5E9]/85 to-[#75C99A]/30`), subtle emerald border, mascot illustration anchored right.
+- **Hero Action Card (`card-action-navy`):** Deep Navy (`#101C35`), `rounded-[24px]`, crisp white/mint text, embedded frosted metric strip (`bg-white/10 rounded-xl border border-white/10`), SVG radial progress ring, and footer action bar.
 - **Interactive Shortcut Tile (`card-interactive`):** Crisp white (`--cg-surface`), `1px` border (`--cg-border`) highlighting to emerald on hover, centered `44px` (`w-11 h-11`) circular icon container (`--cg-mint-glow` / `--cg-surface-muted`) + `label-md` label.
 - **Interactive Row Card (`card-interactive-row`):** `rounded-2xl`, leading icon/thumbnail (`48px–80px`), status pill badge + title + metadata, trailing play circle or chevron.
 
 ### 5.2 Buttons & Badges
 - **Primary Mint CTA (on Hero Dark Card):** `rounded-full`, `#B8F2D0` background with `#101C35` text, leading icon, `px-4 py-2.5`.
 - **Primary Navy / Emerald Pill CTA:** `rounded-full`, `#101C35` (light) / `#75C99A` (dark) fill with high-contrast label and trailing arrow.
-- **Icon Button (`40px` circle):** Circular translucent surface + hairline border for Header Notifications and Theme Toggle.
+- **Icon Button (`40px` circle):** Circular translucent surface + hairline border for Header Notifications.
 - **Status / Level Badge:** `rounded-full`, compact `px-2.5 py-0.5`, semantic tint (`--cg-surface-muted` or `bg-white/10`).
 
 ---
@@ -108,7 +104,7 @@ All components consume CSS semantic variables from [`styles/tokens.css`](styles/
 
 ### 6.1 App Header
 - Left: Original CampusGrow logo (`/brand/campusgrow-icon.jpg`), `CampusGrow` wordmark (`Grow` highlighted in primary emerald), and `"Grow Beyond the Classroom."` subtitle.
-- Right: Theme toggle (`ThemeToggle`), Notifications trigger (honest status/activity popover), and Student Profile avatar linking to `/profile`.
+- Right: Notifications trigger (honest status/activity popover) and Student Profile avatar linking to `/profile`.
 
 ### 6.2 Floating Bottom Navigation Bar (Exactly 4 Tabs)
 Always renders **exactly 4** primary student tabs inside a floating frosted pill container (`fixed bottom-4 inset-x-4 max-w-[368px] mx-auto z-50 rounded-2xl backdrop-blur-xl`):

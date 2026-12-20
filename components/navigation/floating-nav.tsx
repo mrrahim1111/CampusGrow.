@@ -5,11 +5,9 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Bell, User } from "lucide-react";
 import { useEffect, useState } from "react";
-import { ThemeToggle } from "./theme-toggle";
 
 const SHARED_HEADER_ROUTES = new Set([
   "/dashboard",
-  "/mentor",
   "/studio",
   "/profile",
   "/onboarding",
@@ -114,7 +112,7 @@ export function FloatingNav({ authenticated = false }: { authenticated?: boolean
         </div>
       </Link>
 
-      {/* Right: Notifications, Theme Toggle & Profile Avatar */}
+      {/* Right: Notifications & Profile Avatar */}
       <div className="relative flex shrink-0 items-center gap-2">
         {authenticated && (
           <button
@@ -133,8 +131,6 @@ export function FloatingNav({ authenticated = false }: { authenticated?: boolean
             )}
           </button>
         )}
-
-        <ThemeToggle />
 
         {authenticated && (
           <Link

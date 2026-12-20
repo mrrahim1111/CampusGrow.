@@ -1,15 +1,24 @@
 import { getServerEnv } from "@/lib/env";
 import { AppError } from "@/lib/errors";
 
-export type AiProviderSlug =
-  | "gemini"
-  | "groq"
-  | "openrouter"
-  | "mistral"
-  | "cloudflare"
-  | "nvidia"
-  | "cohere"
-  | "ollama";
+export const AI_PROVIDER_SLUGS = [
+  "gemini",
+  "groq",
+  "openrouter",
+  "cerebras",
+  "huggingface",
+  "mistral",
+  "cloudflare",
+  "nvidia",
+  "cohere",
+  "ollama",
+  "openai",
+  "anthropic",
+  "deepseek",
+  "xai",
+] as const;
+
+export type AiProviderSlug = (typeof AI_PROVIDER_SLUGS)[number];
 
 export type AiTaskType =
   | "chat"
@@ -21,9 +30,15 @@ export type AiTaskType =
   | "security"
   | "documentation";
 
+export interface ProviderImageAttachment {
+  mimeType: string;
+  dataBase64: string;
+}
+
 export interface ProviderMessage {
   role: "user" | "assistant";
   content: string;
+  images?: ProviderImageAttachment[];
 }
 
 export interface UnifiedAiRequest {
@@ -45,6 +60,22 @@ export interface UnifiedAiResponse {
   latencyMs: number;
 }
 
+export interface AiCatalogModel {
+  modelId: string;
+  displayName: string;
+  description?: string;
+  capabilities: string[];
+  categoryTags?: Array<"recommended" | "fast" | "reasoning" | "coding" | "multimodal" | "voice">;
+  contextWindow: number;
+  isFreeTier: boolean;
+  supportsJson: boolean;
+  supportsTools: boolean;
+  supportsStreaming: boolean;
+  supportsVision?: boolean;
+  supportsFiles?: boolean;
+  supportsVoice?: boolean;
+}
+
 export interface AiCatalogProvider {
   slug: AiProviderSlug;
   displayName: string;
@@ -53,16 +84,7 @@ export interface AiCatalogProvider {
   freeTierOnly: boolean;
   defaultPriority: number;
   docsHint: string;
-  defaultModels: Array<{
-    modelId: string;
-    displayName: string;
-    capabilities: string[];
-    contextWindow: number;
-    isFreeTier: boolean;
-    supportsJson: boolean;
-    supportsTools: boolean;
-    supportsStreaming: boolean;
-  }>;
+  defaultModels: AiCatalogModel[];
 }
 
 export const AI_PROVIDER_CATALOG: readonly AiCatalogProvider[] = [
@@ -76,14 +98,34 @@ export const AI_PROVIDER_CATALOG: readonly AiCatalogProvider[] = [
     docsHint: "GEMINI_API_KEY (+ optional GEMINI_MODEL)",
     defaultModels: [
       {
-        modelId: "gemini-2.5-flash",
-        displayName: "Gemini 2.5 Flash (Auto-Discovering)",
+        modelId: "gemini-3.5-flash-lite",
+        displayName: "Gemini 3.5 Flash-Lite",
+        description: "Fast multimodal reasoning, code & voice pipeline",
         capabilities: ["coding", "architecture", "planning", "chat", "testing"],
+        categoryTags: ["recommended", "fast", "coding", "multimodal", "voice"],
         contextWindow: 1_000_000,
         isFreeTier: true,
         supportsJson: true,
         supportsTools: true,
         supportsStreaming: true,
+        supportsVision: true,
+        supportsFiles: true,
+        supportsVoice: true,
+      },
+      {
+        modelId: "gemini-flash-latest",
+        displayName: "Gemini Flash Latest",
+        description: "Deep architecture, proofs, & multimodal study",
+        capabilities: ["architecture", "reasoning", "coding", "debugging", "chat"],
+        categoryTags: ["recommended", "reasoning", "coding", "multimodal"],
+        contextWindow: 1_000_000,
+        isFreeTier: true,
+        supportsJson: true,
+        supportsTools: true,
+        supportsStreaming: true,
+        supportsVision: true,
+        supportsFiles: true,
+        supportsVoice: true,
       },
     ],
   },
@@ -97,24 +139,34 @@ export const AI_PROVIDER_CATALOG: readonly AiCatalogProvider[] = [
     docsHint: "GROQ_API_KEY",
     defaultModels: [
       {
-        modelId: "llama-3.3-70b-versatile",
-        displayName: "Llama 3.3 70B Versatile",
+        modelId: "qwen/qwen3.8-27b",
+        displayName: "Qwen 3.8 27B",
+        description: "Ultra-low latency open-weight responses",
         capabilities: ["coding", "debugging", "architecture", "chat"],
+        categoryTags: ["fast", "coding"],
         contextWindow: 131_072,
         isFreeTier: true,
         supportsJson: true,
         supportsTools: true,
         supportsStreaming: true,
+        supportsVision: false,
+        supportsFiles: true,
+        supportsVoice: true,
       },
       {
-        modelId: "qwen-qwq-32b",
-        displayName: "Qwen QwQ 32B Reasoning",
-        capabilities: ["architecture", "debugging", "testing", "security"],
+        modelId: "openai/gpt-oss-20b",
+        displayName: "GPT-OSS 20B (Groq)",
+        description: "Step-by-step math & algorithmic reasoning",
+        capabilities: ["architecture", "debugging", "testing", "chat"],
+        categoryTags: ["reasoning", "fast"],
         contextWindow: 131_072,
         isFreeTier: true,
         supportsJson: true,
         supportsTools: false,
         supportsStreaming: true,
+        supportsVision: false,
+        supportsFiles: true,
+        supportsVoice: false,
       },
     ],
   },
@@ -128,18 +180,23 @@ export const AI_PROVIDER_CATALOG: readonly AiCatalogProvider[] = [
     docsHint: "OPENROUTER_API_KEY (routes only :free models when Free-First is active)",
     defaultModels: [
       {
-        modelId: "qwen/qwen3-coder:free",
-        displayName: "Qwen3 Coder (Free)",
-        capabilities: ["coding", "debugging", "testing"],
+        modelId: "openrouter/free",
+        displayName: "OpenRouter Free Auto-Router",
+        description: "Dynamic zero-cost routing across live open models",
+        capabilities: ["coding", "debugging", "chat"],
+        categoryTags: ["coding", "fast"],
         contextWindow: 131_072,
         isFreeTier: true,
         supportsJson: true,
         supportsTools: true,
         supportsStreaming: true,
+        supportsVision: false,
+        supportsFiles: true,
+        supportsVoice: false,
       },
       {
-        modelId: "meta-llama/llama-3.3-70b-instruct:free",
-        displayName: "Llama 3.3 70B Instruct (Free)",
+        modelId: "nvidia/nemotron-3.5-super-vl:free",
+        displayName: "Nemotron 3.5 Super (Free)",
         capabilities: ["architecture", "planning", "documentation", "chat"],
         contextWindow: 131_072,
         isFreeTier: true,
@@ -211,8 +268,8 @@ export const AI_PROVIDER_CATALOG: readonly AiCatalogProvider[] = [
     docsHint: "NVIDIA_API_KEY",
     defaultModels: [
       {
-        modelId: "qwen/qwen2.5-coder-32b-instruct",
-        displayName: "Qwen 2.5 Coder 32B (NVIDIA)",
+        modelId: "qwen/qwen4-35b-a3b",
+        displayName: "Qwen 4 35B A3B (NVIDIA)",
         capabilities: ["coding", "architecture", "security"],
         contextWindow: 32_768,
         isFreeTier: true,
@@ -244,12 +301,183 @@ export const AI_PROVIDER_CATALOG: readonly AiCatalogProvider[] = [
     ],
   },
   {
+    slug: "cerebras",
+    displayName: "Cerebras",
+    baseUrl: "https://api.cerebras.ai/v1",
+    authType: "api_key",
+    freeTierOnly: true,
+    defaultPriority: 35,
+    docsHint: "CEREBRAS_API_KEY",
+    defaultModels: [
+      {
+        modelId: "llama-3.3-70b",
+        displayName: "Llama 3.3 70B (Cerebras)",
+        description: "Instant-speed inference on Cerebras wafer-scale",
+        capabilities: ["coding", "chat", "planning"],
+        categoryTags: ["fast", "coding"],
+        contextWindow: 65_536,
+        isFreeTier: true,
+        supportsJson: true,
+        supportsTools: true,
+        supportsStreaming: true,
+        supportsVision: false,
+        supportsFiles: true,
+        supportsVoice: false,
+      },
+    ],
+  },
+  {
+    slug: "huggingface",
+    displayName: "Hugging Face",
+    baseUrl: "https://router.huggingface.co/v1",
+    authType: "api_key",
+    freeTierOnly: true,
+    defaultPriority: 45,
+    docsHint: "HUGGINGFACE_API_KEY",
+    defaultModels: [
+      {
+        modelId: "Qwen/Qwen2.5-Coder-32B-Instruct",
+        displayName: "Qwen 2.5 Coder 32B (HF)",
+        description: "Open-source coding model via HF Inference Router",
+        capabilities: ["coding", "debugging", "chat"],
+        categoryTags: ["coding"],
+        contextWindow: 32_768,
+        isFreeTier: true,
+        supportsJson: false,
+        supportsTools: false,
+        supportsStreaming: true,
+        supportsVision: false,
+        supportsFiles: true,
+        supportsVoice: false,
+      },
+    ],
+  },
+  {
+    slug: "openai",
+    displayName: "OpenAI",
+    baseUrl: "https://api.openai.com/v1",
+    authType: "api_key",
+    freeTierOnly: false,
+    defaultPriority: 80,
+    docsHint: "OPENAI_API_KEY (paid API credits required)",
+    defaultModels: [
+      {
+        modelId: "gpt-4o-mini",
+        displayName: "GPT-4o mini",
+        description: "Fast multimodal reasoning & structured code",
+        capabilities: ["coding", "chat", "architecture", "planning"],
+        categoryTags: ["fast", "multimodal"],
+        contextWindow: 128_000,
+        isFreeTier: false,
+        supportsJson: true,
+        supportsTools: true,
+        supportsStreaming: true,
+        supportsVision: true,
+        supportsFiles: true,
+        supportsVoice: false,
+      },
+      {
+        modelId: "gpt-4o",
+        displayName: "GPT-4o",
+        description: "Flagship OpenAI multimodal assistant",
+        capabilities: ["architecture", "coding", "chat", "debugging"],
+        categoryTags: ["reasoning", "coding", "multimodal"],
+        contextWindow: 128_000,
+        isFreeTier: false,
+        supportsJson: true,
+        supportsTools: true,
+        supportsStreaming: true,
+        supportsVision: true,
+        supportsFiles: true,
+        supportsVoice: false,
+      },
+    ],
+  },
+  {
+    slug: "anthropic",
+    displayName: "Anthropic Claude",
+    baseUrl: "https://api.anthropic.com/v1",
+    authType: "api_key",
+    freeTierOnly: false,
+    defaultPriority: 85,
+    docsHint: "ANTHROPIC_API_KEY (paid API credits required)",
+    defaultModels: [
+      {
+        modelId: "claude-3-7-sonnet-latest",
+        displayName: "Claude 3.7 Sonnet",
+        description: "Strong software architecture & code explanation",
+        capabilities: ["coding", "architecture", "debugging", "chat"],
+        categoryTags: ["reasoning", "coding", "multimodal"],
+        contextWindow: 200_000,
+        isFreeTier: false,
+        supportsJson: false,
+        supportsTools: true,
+        supportsStreaming: true,
+        supportsVision: true,
+        supportsFiles: true,
+        supportsVoice: false,
+      },
+    ],
+  },
+  {
+    slug: "deepseek",
+    displayName: "DeepSeek",
+    baseUrl: "https://api.deepseek.com/v1",
+    authType: "api_key",
+    freeTierOnly: false,
+    defaultPriority: 90,
+    docsHint: "DEEPSEEK_API_KEY (paid API credits required)",
+    defaultModels: [
+      {
+        modelId: "deepseek-chat",
+        displayName: "DeepSeek V3",
+        description: "High-precision programming & algorithmic analysis",
+        capabilities: ["coding", "debugging", "chat"],
+        categoryTags: ["coding", "reasoning"],
+        contextWindow: 65_536,
+        isFreeTier: false,
+        supportsJson: true,
+        supportsTools: true,
+        supportsStreaming: true,
+        supportsVision: false,
+        supportsFiles: true,
+        supportsVoice: false,
+      },
+    ],
+  },
+  {
+    slug: "xai",
+    displayName: "xAI Grok",
+    baseUrl: "https://api.x.ai/v1",
+    authType: "api_key",
+    freeTierOnly: false,
+    defaultPriority: 95,
+    docsHint: "XAI_API_KEY (paid API credits required)",
+    defaultModels: [
+      {
+        modelId: "grok-2-latest",
+        displayName: "Grok 2",
+        description: "General knowledge, math & technical synthesis",
+        capabilities: ["chat", "coding", "planning"],
+        categoryTags: ["reasoning"],
+        contextWindow: 131_072,
+        isFreeTier: false,
+        supportsJson: true,
+        supportsTools: true,
+        supportsStreaming: true,
+        supportsVision: false,
+        supportsFiles: true,
+        supportsVoice: false,
+      },
+    ],
+  },
+  {
     slug: "ollama",
     displayName: "Ollama (Local / Open-Weight)",
     baseUrl: "http://127.0.0.1:11434",
     authType: "base_url",
     freeTierOnly: true,
-    defaultPriority: 15,
+    defaultPriority: 90,
     docsHint: "OLLAMA_BASE_URL (+ OLLAMA_MODEL)",
     defaultModels: [
       {
@@ -267,10 +495,19 @@ export const AI_PROVIDER_CATALOG: readonly AiCatalogProvider[] = [
 ] as const;
 
 const DEFAULT_GEMINI_MODELS = [
-  "gemini-2.5-flash",
-  "gemini-2.0-flash",
-  "gemini-2.5-flash-lite",
+  "gemini-3.5-flash-lite",
+  "gemini-flash-lite-latest",
+  "gemini-flash-latest",
 ] as const;
+
+function buildTimeoutSignal(ms: number, parent?: AbortSignal): AbortSignal {
+  const timeout = AbortSignal.timeout(ms);
+  if (!parent) return timeout;
+  if (typeof AbortSignal.any === "function") {
+    return AbortSignal.any([parent, timeout]);
+  }
+  return parent;
+}
 
 const EXCLUDED_GEMINI_MODEL_RE =
   /embedding|imagen|veo|tts|aqa|bisheng|robotics|computer-use|audio|live|image-generation|deep-research/i;
@@ -330,6 +567,7 @@ export async function discoverGeminiModels(
   try {
     const res = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey.trim())}`,
+      { signal: buildTimeoutSignal(6_000) },
     );
     if (!res.ok) return [];
     const payload = (await res.json()) as {
@@ -349,12 +587,18 @@ async function postGeminiGenerateContent(
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(apiKey)}`;
   const contents = req.messages.map((m) => ({
     role: m.role === "assistant" ? "model" : "user",
-    parts: [{ text: m.content }],
+    parts: [
+      { text: m.content },
+      ...(m.images ?? []).map((img) => ({
+        inlineData: { mimeType: img.mimeType, data: img.dataBase64 },
+      })),
+    ],
   }));
 
   return fetch(endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
+    signal: buildTimeoutSignal(14_000),
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: req.systemInstruction }] },
       contents,
@@ -393,7 +637,7 @@ export async function callGeminiProvider(
         ...discovered,
         ...DEFAULT_GEMINI_MODELS.filter((m) => m !== initialModel),
       ]),
-    ).slice(0, 4);
+    ).slice(0, 2);
 
     for (const candidate of fallbacks) {
       usedModelId = candidate;
@@ -425,7 +669,7 @@ export async function callGeminiProvider(
 
   const data = (await response.json()) as {
     candidates?: Array<{
-      content?: { parts?: Array<{ text?: string }> };
+      content?: { parts?: Array<{ text?: string; thought?: boolean }> };
     }>;
     usageMetadata?: {
       promptTokenCount?: number;
@@ -436,7 +680,8 @@ export async function callGeminiProvider(
 
   const text =
     data.candidates?.[0]?.content?.parts
-      ?.map((p) => p.text ?? "")
+      ?.filter((p) => !p.thought)
+      .map((p) => p.text ?? "")
       .join("")
       .trim() ?? "";
 
@@ -465,7 +710,7 @@ export async function callGeminiProvider(
 }
 
 export async function callOpenAiCompatibleProvider(params: {
-  providerSlug: Exclude<AiProviderSlug, "gemini" | "cohere" | "ollama">;
+  providerSlug: Exclude<AiProviderSlug, "gemini" | "anthropic" | "cohere" | "ollama">;
   endpointUrl: string;
   apiKey: string;
   modelId: string;
@@ -477,7 +722,20 @@ export async function callOpenAiCompatibleProvider(params: {
 
   const messages = [
     { role: "system", content: params.req.systemInstruction },
-    ...params.req.messages.map((m) => ({ role: m.role, content: m.content })),
+    ...params.req.messages.map((m) =>
+      m.images && m.images.length > 0 && m.role === "user"
+        ? {
+            role: m.role,
+            content: [
+              { type: "text", text: m.content },
+              ...m.images.map((img) => ({
+                type: "image_url",
+                image_url: { url: `data:${img.mimeType};base64,${img.dataBase64}` },
+              })),
+            ],
+          }
+        : { role: m.role, content: m.content },
+    ),
   ];
 
   const response = await fetch(params.endpointUrl, {
@@ -487,6 +745,7 @@ export async function callOpenAiCompatibleProvider(params: {
       Authorization: `Bearer ${cleanKey}`,
       ...(params.extraHeaders ?? {}),
     },
+    signal: buildTimeoutSignal(14_000),
     body: JSON.stringify({
       model: params.modelId,
       messages,
@@ -509,7 +768,9 @@ export async function callOpenAiCompatibleProvider(params: {
   }
 
   const data = (await response.json()) as {
-    choices?: Array<{ message?: { content?: string } }>;
+    choices?: Array<{
+      message?: { content?: string | null; reasoning_content?: string | null };
+    }>;
     usage?: {
       prompt_tokens?: number;
       completion_tokens?: number;
@@ -517,7 +778,11 @@ export async function callOpenAiCompatibleProvider(params: {
     };
   };
 
-  const text = data.choices?.[0]?.message?.content?.trim() ?? "";
+  const rawContent =
+    data.choices?.[0]?.message?.content?.trim() ||
+    data.choices?.[0]?.message?.reasoning_content?.trim() ||
+    "";
+  const text = rawContent.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
   if (!text) {
     throw new AppError(
       "PROVIDER_UNAVAILABLE",
@@ -537,6 +802,78 @@ export async function callOpenAiCompatibleProvider(params: {
     inputTokens,
     outputTokens,
     tokenCount,
+    latencyMs: Date.now() - startedAt,
+  };
+}
+
+export async function callAnthropicProvider(
+  apiKey: string,
+  modelId: string,
+  req: UnifiedAiRequest,
+): Promise<UnifiedAiResponse> {
+  const startedAt = Date.now();
+  const response = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-api-key": apiKey.trim(),
+      "anthropic-version": "2023-06-01",
+    },
+    body: JSON.stringify({
+      model: modelId,
+      max_tokens: req.maxTokens ?? 4096,
+      system: req.systemInstruction,
+      ...(req.temperature !== undefined ? { temperature: req.temperature } : {}),
+      messages: req.messages.map((m) => ({
+        role: m.role,
+        content:
+          m.images && m.images.length > 0 && m.role === "user"
+            ? [
+                ...m.images.map((img) => ({
+                  type: "image",
+                  source: {
+                    type: "base64",
+                    media_type: img.mimeType,
+                    data: img.dataBase64,
+                  },
+                })),
+                { type: "text", text: m.content },
+              ]
+            : m.content,
+      })),
+    }),
+  });
+
+  if (!response.ok) {
+    throw new AppError(
+      "PROVIDER_UNAVAILABLE",
+      `anthropic returned status ${response.status}.`,
+      response.status === 429 ? 429 : 502,
+    );
+  }
+
+  const data = (await response.json()) as {
+    content?: Array<{ type?: string; text?: string }>;
+    usage?: { input_tokens?: number; output_tokens?: number };
+  };
+  const text =
+    data.content
+      ?.filter((c) => c.type === "text")
+      .map((c) => c.text ?? "")
+      .join("")
+      .trim() ?? "";
+  if (!text) {
+    throw new AppError("PROVIDER_UNAVAILABLE", "Anthropic returned an empty response.", 502);
+  }
+  const inputTokens = data.usage?.input_tokens ?? 0;
+  const outputTokens = data.usage?.output_tokens ?? 0;
+  return {
+    providerSlug: "anthropic",
+    modelId,
+    text,
+    inputTokens,
+    outputTokens,
+    tokenCount: inputTokens + outputTokens,
     latencyMs: Date.now() - startedAt,
   };
 }
@@ -615,6 +952,7 @@ export async function callOllamaProvider(
     response = await fetch(`${baseUrl.replace(/\/+$/, "")}/api/chat`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      signal: buildTimeoutSignal(2_500),
       body: JSON.stringify({
         model: modelName,
         stream: false,
@@ -769,22 +1107,40 @@ export async function* streamTextWithProvider(params: {
   apiKey: string;
   modelId: string;
   req: UnifiedAiRequest;
+  signal?: AbortSignal;
 }): AsyncGenerator<string, void, unknown> {
   if (params.providerSlug === "gemini") {
-    const res = await fetch(
-      `${params.baseUrl.replace(/\/+$/, "")}/models/${encodeURIComponent(params.modelId)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(params.apiKey.trim())}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: params.req.systemInstruction }] },
-          contents: params.req.messages.map((m) => ({
-            role: m.role === "assistant" ? "model" : "user",
-            parts: [{ text: m.content }],
-          })),
-        }),
-      },
-    );
+    const postStream = async (modelToUse: string) =>
+      fetch(
+        `${params.baseUrl.replace(/\/+$/, "")}/models/${encodeURIComponent(modelToUse)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(params.apiKey.trim())}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: buildTimeoutSignal(15_000, params.signal),
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: params.req.systemInstruction }] },
+            contents: params.req.messages.map((m) => ({
+              role: m.role === "assistant" ? "model" : "user",
+              parts: [
+                { text: m.content },
+                ...(m.images ?? []).map((img) => ({
+                  inlineData: { mimeType: img.mimeType, data: img.dataBase64 },
+                })),
+              ],
+            })),
+          }),
+        },
+      );
+
+    let res = await postStream(params.modelId);
+    if (res.status === 404 || res.status === 429 || res.status >= 500) {
+      const discovered = await discoverGeminiModels(params.apiKey.trim(), params.modelId);
+      for (const cand of discovered.slice(0, 2)) {
+        res = await postStream(cand);
+        if (res.ok) break;
+      }
+    }
+
     if (!res.ok || !res.body) {
       throw new AppError("PROVIDER_UNAVAILABLE", `Gemini stream failed (${res.status}).`, 502);
     }
@@ -803,10 +1159,13 @@ export async function* streamTextWithProvider(params: {
         if (!jsonText || jsonText === "[DONE]") continue;
         try {
           const parsed = JSON.parse(jsonText) as {
-            candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+            candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }>;
           };
           const chunk =
-            parsed.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
+            parsed.candidates?.[0]?.content?.parts
+              ?.filter((p) => !p.thought)
+              .map((p) => p.text ?? "")
+              .join("") ?? "";
           if (chunk) yield chunk;
         } catch {
           // skip partial keepalive frames
@@ -816,11 +1175,65 @@ export async function* streamTextWithProvider(params: {
     return;
   }
 
+  if (params.providerSlug === "anthropic") {
+    const res = await fetch(`${params.baseUrl.replace(/\/+$/, "")}/messages`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": params.apiKey.trim(),
+        "anthropic-version": "2023-06-01",
+      },
+      signal: params.signal,
+      body: JSON.stringify({
+        model: params.modelId,
+        max_tokens: params.req.maxTokens ?? 4096,
+        stream: true,
+        system: params.req.systemInstruction,
+        messages: params.req.messages.map((m) => ({ role: m.role, content: m.content })),
+      }),
+    });
+    if (!res.ok || !res.body) {
+      throw new AppError("PROVIDER_UNAVAILABLE", `Anthropic stream failed (${res.status}).`, 502);
+    }
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop() ?? "";
+      for (const raw of lines) {
+        if (!raw.startsWith("data:")) continue;
+        const jsonText = raw.slice(5).trim();
+        if (!jsonText || jsonText === "[DONE]") continue;
+        try {
+          const parsed = JSON.parse(jsonText) as {
+            type?: string;
+            delta?: { type?: string; text?: string };
+          };
+          if (parsed.type === "content_block_delta" && parsed.delta?.text) {
+            yield parsed.delta.text;
+          }
+        } catch {
+          // skip non-delta frame
+        }
+      }
+    }
+    return;
+  }
+
   if (
     params.providerSlug === "groq" ||
     params.providerSlug === "openrouter" ||
+    params.providerSlug === "cerebras" ||
+    params.providerSlug === "huggingface" ||
     params.providerSlug === "mistral" ||
-    params.providerSlug === "nvidia"
+    params.providerSlug === "nvidia" ||
+    params.providerSlug === "openai" ||
+    params.providerSlug === "deepseek" ||
+    params.providerSlug === "xai"
   ) {
     const res = await fetch(`${params.baseUrl.replace(/\/+$/, "")}/chat/completions`, {
       method: "POST",
@@ -828,12 +1241,26 @@ export async function* streamTextWithProvider(params: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${params.apiKey.trim()}`,
       },
+      signal: buildTimeoutSignal(15_000, params.signal),
       body: JSON.stringify({
         model: params.modelId,
         stream: true,
         messages: [
           { role: "system", content: params.req.systemInstruction },
-          ...params.req.messages.map((m) => ({ role: m.role, content: m.content })),
+          ...params.req.messages.map((m) =>
+            m.images && m.images.length > 0 && m.role === "user"
+              ? {
+                  role: m.role,
+                  content: [
+                    { type: "text", text: m.content },
+                    ...m.images.map((img) => ({
+                      type: "image_url",
+                      image_url: { url: `data:${img.mimeType};base64,${img.dataBase64}` },
+                    })),
+                  ],
+                }
+              : { role: m.role, content: m.content },
+          ),
         ],
       }),
     });
@@ -876,4 +1303,193 @@ export async function* streamTextWithProvider(params: {
     `Streaming helper unavailable for ${params.providerSlug}.`,
     502,
   );
+}
+
+export async function transcribeAudioWithProvider(params: {
+  providerSlug: "groq" | "openai" | "gemini";
+  apiKey: string;
+  audioBuffer: Buffer;
+  mimeType: string;
+  language?: string;
+}): Promise<string> {
+  const cleanKey = params.apiKey.trim();
+  if (params.providerSlug === "groq" || params.providerSlug === "openai") {
+    const endpoint =
+      params.providerSlug === "groq"
+        ? "https://api.groq.com/openai/v1/audio/transcriptions"
+        : "https://api.openai.com/v1/audio/transcriptions";
+    const form = new FormData();
+    const ext = params.mimeType.includes("mp4") ? "m4a" : params.mimeType.includes("wav") ? "wav" : "webm";
+    form.append(
+      "file",
+      new Blob([new Uint8Array(params.audioBuffer)], { type: params.mimeType }),
+      `voice.${ext}`,
+    );
+    form.append(
+      "model",
+      params.providerSlug === "groq" ? "whisper-large-v3-turbo" : "whisper-1",
+    );
+    if (params.language) {
+      form.append("language", params.language);
+    }
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${cleanKey}` },
+      body: form,
+    });
+    if (!res.ok) {
+      throw new AppError(
+        "PROVIDER_UNAVAILABLE",
+        `${params.providerSlug} speech transcription returned ${res.status}.`,
+        502,
+      );
+    }
+    const payload = (await res.json()) as { text?: string };
+    return payload.text?.trim() ?? "";
+  }
+
+  // Gemini multimodal audio transcription fallback
+  const discovered = await discoverGeminiModels(cleanKey);
+  const modelId = discovered[0] ?? "gemini-3.5-flash-lite";
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(cleanKey)}`;
+  const res = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      contents: [
+        {
+          role: "user",
+          parts: [
+            {
+              text: `Transcribe the spoken audio accurately in ${params.language || "the spoken language"}. Return ONLY the transcript text with no quotes or preamble.`,
+            },
+            {
+              inlineData: {
+                mimeType: params.mimeType,
+                data: params.audioBuffer.toString("base64"),
+              },
+            },
+          ],
+        },
+      ],
+    }),
+  });
+  if (!res.ok) {
+    throw new AppError(
+      "PROVIDER_UNAVAILABLE",
+      `Gemini audio transcription returned ${res.status}.`,
+      502,
+    );
+  }
+  const data = (await res.json()) as {
+    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+  };
+  return (
+    data.candidates?.[0]?.content?.parts
+      ?.map((p) => p.text ?? "")
+      .join("")
+      .trim() ?? ""
+  );
+}
+
+export function pcm16ToWavBuffer(
+  pcmBuffer: Buffer,
+  sampleRate = 24_000,
+  channels = 1,
+): Buffer {
+  const header = Buffer.alloc(44);
+  const byteRate = sampleRate * channels * 2;
+  const blockAlign = channels * 2;
+
+  header.write("RIFF", 0);
+  header.writeUInt32LE(36 + pcmBuffer.byteLength, 4);
+  header.write("WAVE", 8);
+  header.write("fmt ", 12);
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(channels, 22);
+  header.writeUInt32LE(sampleRate, 24);
+  header.writeUInt32LE(byteRate, 28);
+  header.writeUInt16LE(blockAlign, 32);
+  header.writeUInt16LE(16, 34);
+  header.write("data", 36);
+  header.writeUInt32LE(pcmBuffer.byteLength, 40);
+
+  return Buffer.concat([header, pcmBuffer]);
+}
+
+function cleanSpeechText(raw: string): string {
+  return raw
+    .replace(/```[\s\S]*?```/g, " Code snippet omitted from audio. ")
+    .replace(/[`*_#>$]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 1200);
+}
+
+export async function synthesizeSpeechWithGemini(params: {
+  apiKey: string;
+  text: string;
+  voiceName?: "Kore" | "Puck" | "Aoede";
+}): Promise<Buffer> {
+  const speakText = cleanSpeechText(params.text);
+  if (!speakText) {
+    throw new AppError("BAD_REQUEST", "Speech text cannot be empty.", 400);
+  }
+
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${encodeURIComponent(params.apiKey.trim())}`;
+  const res = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    signal: buildTimeoutSignal(12_000),
+    body: JSON.stringify({
+      contents: [
+        {
+          role: "user",
+          parts: [{ text: `Read aloud clearly and naturally: ${speakText}` }],
+        },
+      ],
+      generationConfig: {
+        responseModalities: ["AUDIO"],
+        speechConfig: {
+          voiceConfig: {
+            prebuiltVoiceConfig: {
+              voiceName: params.voiceName ?? "Kore",
+            },
+          },
+        },
+      },
+    }),
+  });
+
+  if (!res.ok) {
+    throw new AppError(
+      "PROVIDER_UNAVAILABLE",
+      `Gemini neural TTS failed (${res.status}).`,
+      res.status === 429 ? 429 : 502,
+    );
+  }
+
+  const payload = (await res.json()) as {
+    candidates?: Array<{
+      content?: {
+        parts?: Array<{
+          inlineData?: { mimeType?: string; data?: string };
+        }>;
+      };
+    }>;
+  };
+  const inline = payload.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+  if (!inline?.data) {
+    throw new AppError(
+      "PROVIDER_UNAVAILABLE",
+      "Gemini TTS returned empty audio.",
+      502,
+    );
+  }
+
+  const rawBuffer = Buffer.from(inline.data, "base64");
+  const rateMatch = /rate=(\d+)/.exec(inline.mimeType ?? "");
+  const sampleRate = rateMatch ? Number(rateMatch[1]) : 24_000;
+  return pcm16ToWavBuffer(rawBuffer, sampleRate, 1);
 }

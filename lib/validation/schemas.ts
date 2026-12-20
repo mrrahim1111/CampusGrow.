@@ -30,7 +30,7 @@ export const profileImageSchema = z.object({
 });
 
 export const preferencesUpdateSchema = z.object({
-  theme: z.enum(["light", "dark", "system"]).optional(),
+  theme: z.literal("light").optional(),
   learningPace: z.enum(["light", "steady", "intensive"]).optional(),
   emailNotifications: z.boolean().optional(),
   mentorHistoryEnabled: z.boolean().optional(),
@@ -68,10 +68,41 @@ export const assessmentSubmitSchema = z.object({
 
 export const mentorChatSchema = z.object({
   conversationId: z.string().uuid().optional(),
-  mode: z.enum(["career_guide", "code_helper", "quiz_me"]).default("career_guide"),
+  mode: z.enum(["career_guide", "code_helper", "quiz_me", "voice"]).default("career_guide"),
   contextType: z.enum(["general", "lesson", "project", "role"]).default("general"),
   contextId: z.string().uuid().optional(),
-  message: z.string().trim().min(1).max(4000),
+  message: z.string().trim().min(1).max(12000),
+  providerSlug: z.string().trim().min(1).max(40).optional(),
+  modelId: z.string().trim().min(1).max(120).optional(),
+  attachmentIds: z.array(z.string().uuid()).max(6).default([]),
+  regenerate: z.boolean().optional(),
+  editMessageId: z.string().uuid().optional(),
+});
+
+export const mentorRenameSchema = z.object({
+  conversationId: z.string().uuid(),
+  title: z.string().trim().min(1).max(160).optional(),
+  selectedProvider: z.string().trim().min(1).max(40).optional(),
+  selectedModel: z.string().trim().min(1).max(120).optional(),
+});
+
+export const mentorFeedbackSchema = z.object({
+  messageId: z.string().uuid(),
+  feedback: z.enum(["up", "down"]).nullable(),
+});
+
+export const mentorPreferencesSchema = z.object({
+  defaultProvider: z.string().trim().min(1).max(40).nullable().optional(),
+  defaultModel: z.string().trim().min(1).max(120).nullable().optional(),
+  responseStyle: z.enum(["concise", "balanced", "detailed"]).optional(),
+  personalizedLearning: z.boolean().optional(),
+  voiceName: z.enum(["Kore", "Puck", "Aoede"]).optional(),
+  voiceLanguage: z.enum(["en", "hi", "te", "ur"]).optional(),
+  autoDetectLanguage: z.boolean().optional(),
+  speakingSpeed: z.enum(["0.8x", "1.0x", "1.2x", "1.5x"]).optional(),
+  conciseVoice: z.boolean().optional(),
+  autoTranscription: z.boolean().optional(),
+  mentorHistoryEnabled: z.boolean().optional(),
 });
 
 export const projectCreateSchema = z.object({

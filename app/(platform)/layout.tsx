@@ -20,7 +20,7 @@ export default function PlatformLayout({
       </div>
 
       <FloatingNav authenticated />
-      <main className="relative z-10 mx-auto w-full max-w-md px-4 pb-28 pt-2">
+      <main className="relative mx-auto w-full max-w-md px-4 pb-28 pt-2">
         {children}
       </main>
       <BottomNav />

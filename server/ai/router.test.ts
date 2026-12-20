@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { decryptProviderSecret, encryptProviderSecret, maskSecret } from "./crypto";
+import { pcm16ToWavBuffer } from "./providers";
 import {
   listConfiguredProviderCandidates,
   routeAiEmbedding,
@@ -118,5 +119,76 @@ describe("Free-first AI Model Router", () => {
     const emb = await routeAiEmbedding("CampusGrow Project Hub");
     expect(emb.providerSlug).toBe("gemini");
     expect(emb.vector).toEqual([0.1, 0.2, 0.3]);
+  });
+
+  it("emits fallback metadata in routeAiStream and rejects vision when no vision provider exists", async () => {
+    process.env.GEMINI_API_KEY = "gem-fail-key";
+    process.env.GROQ_API_KEY = "groq-ok-key";
+    delete process.env.OPENAI_API_KEY;
+    delete process.env.ANTHROPIC_API_KEY;
+
+    const groqStream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(
+          new TextEncoder().encode(
+            'data: {"choices":[{"delta":{"content":"Fallback answer"}}]}\n\ndata: [DONE]\n\n',
+          ),
+        );
+        controller.close();
+      },
+    });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL) => {
+        const url = String(input);
+        if (url.includes("generativelanguage.googleapis.com")) {
+          return new Response("Quota exceeded", { status: 429 });
+        }
+        if (url.includes("api.groq.com")) {
+          return new Response(groqStream, { status: 200 });
+        }
+        return new Response("Not found", { status: 404 });
+      }),
+    );
+
+    const events = [];
+    for await (const chunk of routeAiStream(
+      {
+        systemInstruction: "Be brief",
+        messages: [{ role: "user", content: "Explain BFS" }],
+      },
+      { preferredProvider: "gemini", taskType: "chat" },
+    )) {
+      events.push(chunk);
+    }
+
+    expect(events[0]?.providerSlug).toBe("groq");
+    expect(events[0]?.fallbackUsed).toBe(true);
+    expect(events[0]?.requestedProvider).toBe("gemini");
+    expect(events[0]?.delta).toBe("Fallback answer");
+
+    delete process.env.GEMINI_API_KEY;
+    await expect(async () => {
+      for await (const chunk of routeAiStream(
+        {
+          systemInstruction: "Inspect image",
+          messages: [{ role: "user", content: "What is this?" }],
+        },
+        { requireVision: true },
+      )) {
+        void chunk;
+      }
+    }).rejects.toThrow(/image attachments/i);
+  });
+
+  it("wraps PCM audio buffers into valid RIFF/WAV headers for Neural TTS", () => {
+    const pcm = Buffer.alloc(64, 1);
+    const wav = pcm16ToWavBuffer(pcm, 24_000, 1);
+    expect(wav.byteLength).toBe(44 + 64);
+    expect(wav.toString("ascii", 0, 4)).toBe("RIFF");
+    expect(wav.toString("ascii", 8, 12)).toBe("WAVE");
+    expect(wav.readUInt32LE(24)).toBe(24_000);
+    expect(wav.readUInt32LE(40)).toBe(64);
   });
 });

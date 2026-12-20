@@ -83,7 +83,7 @@ describe("Gemini model discovery and fallback", () => {
 
     const fetchMock = vi.fn(async (input: string | URL) => {
       const url = String(input);
-      if (url.includes("/models/gemini-2.5-flash:generateContent")) {
+      if (url.includes("/models/gemini-3.5-flash-lite:generateContent")) {
         return new Response(JSON.stringify({ error: { status: "NOT_FOUND" } }), {
           status: 404,
         });
