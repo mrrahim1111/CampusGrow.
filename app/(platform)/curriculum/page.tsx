@@ -12,11 +12,24 @@ import {
   ChevronRight,
   Clock,
   Code2,
+  FileCode2,
   Layers,
   Play,
   Search,
+  Terminal,
 } from "lucide-react";
 import { StatusBanner } from "@/components/feedback/status-banner";
+import {
+  DsaAndPrepPanel,
+  ReferencesPanel,
+  TutorialsPanel,
+  type ChallengeRow,
+  type DsaTopicRow,
+  type ExerciseRow,
+  type InterviewRow,
+  type ReferenceRow,
+  type TutorialRow,
+} from "@/components/learning/practice-panels";
 import { apiFetch } from "@/lib/api-client";
 
 interface LessonSummary {
@@ -91,7 +104,32 @@ interface BookmarkRow {
   href: string;
 }
 
-type HubTab = "path" | "library" | "skills" | "bookmarks";
+type HubTab =
+  | "path"
+  | "tutorials"
+  | "references"
+  | "dsa"
+  | "library"
+  | "skills"
+  | "bookmarks";
+
+interface LearningHubData {
+  tutorials: TutorialRow[];
+  references: ReferenceRow[];
+  dsaTopics: DsaTopicRow[];
+  challenges: ChallengeRow[];
+  exercises: ExerciseRow[];
+  interviews: InterviewRow[];
+  stats: {
+    tutorialsCount: number;
+    referencesCount: number;
+    dsaTopicsCount: number;
+    challengesCount: number;
+    solvedChallengesCount: number;
+    solvedExercisesCount: number;
+    interviewsCount: number;
+  };
+}
 
 export default function CurriculumPage() {
   const [tab, setTab] = useState<HubTab>("path");
@@ -120,19 +158,26 @@ export default function CurriculumPage() {
     };
   } | null>(null);
   const [bookmarks, setBookmarks] = useState<BookmarkRow[]>([]);
+  const [hubData, setHubData] = useState<LearningHubData | null>(null);
+  const [selectedRefTech, setSelectedRefTech] = useState<string>("all");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
+    const requestedTab =
+      typeof window !== "undefined"
+        ? (new URLSearchParams(window.location.search).get("tab") as HubTab | null)
+        : null;
     Promise.all([
       apiFetch<{ tracks: TrackSummary[] }>("/api/curriculum"),
       apiFetch<{ progress: ProgressRow[] }>("/api/progress"),
       apiFetch<CareerPathResponse>("/api/roadmap"),
       apiFetch<NonNullable<typeof skillsData>>("/api/skills"),
       apiFetch<{ bookmarks: BookmarkRow[] }>("/api/bookmarks"),
+      apiFetch<LearningHubData>("/api/learning/hub").catch(() => null),
     ])
-      .then(async ([curr, prog, roadmapRes, skillsRes, bmRes]) => {
+      .then(async ([curr, prog, roadmapRes, skillsRes, bmRes, hubRes]) => {
         if (!active) return;
         setTracks(curr.tracks);
         const map: Record<string, string> = {};
@@ -142,6 +187,15 @@ export default function CurriculumPage() {
         setProgressMap(map);
         setSkillsData(skillsRes);
         setBookmarks(bmRes.bookmarks);
+        if (hubRes) setHubData(hubRes);
+        if (
+          requestedTab &&
+          ["path", "tutorials", "references", "dsa", "library", "skills", "bookmarks"].includes(
+            requestedTab,
+          )
+        ) {
+          setTab(requestedTab);
+        }
 
         if (roadmapRes.roadmap?.roleSlug) {
           setRoadmapRole({
@@ -218,7 +272,10 @@ export default function CurriculumPage() {
 
   const tabs: Array<{ id: HubTab; label: string; icon: typeof Layers }> = [
     { id: "path", label: "5-Level Path", icon: Layers },
-    { id: "library", label: "Library", icon: BookOpen },
+    { id: "tutorials", label: "Tutorials", icon: BookOpen },
+    { id: "references", label: "References", icon: FileCode2 },
+    { id: "dsa", label: "DSA & Prep", icon: Terminal },
+    { id: "library", label: "Library", icon: Code2 },
     { id: "skills", label: "Skills", icon: Award },
     { id: "bookmarks", label: "Saved", icon: Bookmark },
   ];
@@ -376,7 +433,11 @@ export default function CurriculumPage() {
       </div>
 
       {/* Featured Active Course Card */}
-      {featuredCourse && tab !== "skills" && tab !== "bookmarks" && (
+      {featuredCourse &&
+        tab !== "skills" &&
+        tab !== "bookmarks" &&
+        tab !== "references" &&
+        tab !== "dsa" && (
         <article className="flex flex-col gap-3 rounded-[24px] bg-[var(--cg-hero-bg)] p-5 text-[var(--cg-hero-text)] shadow-md">
           <div className="flex items-center gap-3.5">
             <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border border-white/15 bg-white/10 text-[var(--cg-hero-accent)]">
@@ -484,6 +545,56 @@ export default function CurriculumPage() {
         </div>
       )}
 
+      {/* TAB: Tutorials (25 Technology Tracks) */}
+      {tab === "tutorials" && hubData && (
+        <TutorialsPanel
+          tutorials={hubData.tutorials.filter(
+            (t) => !q || `${t.title} ${t.summary} ${t.slug}`.toLowerCase().includes(q),
+          )}
+          onSelectTechReference={(techSlug) => {
+            setSelectedRefTech(techSlug);
+            setTab("references");
+          }}
+        />
+      )}
+
+      {/* TAB: Searchable Programming Reference Library */}
+      {tab === "references" && hubData && (
+        <ReferencesPanel
+          references={hubData.references.filter(
+            (r) =>
+              !q ||
+              `${r.title} ${r.technologyName} ${r.category} ${r.syntaxSignature} ${r.description}`
+                .toLowerCase()
+                .includes(q),
+          )}
+          selectedTech={selectedRefTech}
+          onSelectTech={setSelectedRefTech}
+        />
+      )}
+
+      {/* TAB: DSA Topics, Executable Challenges, Exercises & Interview Prep */}
+      {tab === "dsa" && hubData && (
+        <DsaAndPrepPanel
+          dsaTopics={hubData.dsaTopics.filter(
+            (t) => !q || `${t.title} ${t.summary} ${t.slug}`.toLowerCase().includes(q),
+          )}
+          challenges={hubData.challenges.filter(
+            (c) =>
+              !q ||
+              `${c.title} ${c.dsaTopicSlug} ${c.problemStatement}`.toLowerCase().includes(q),
+          )}
+          exercises={hubData.exercises.filter(
+            (ex) => !q || `${ex.prompt} ${ex.tutorialSlug}`.toLowerCase().includes(q),
+          )}
+          interviews={hubData.interviews.filter(
+            (iq) =>
+              !q ||
+              `${iq.question} ${iq.domainName} ${iq.answerSummary}`.toLowerCase().includes(q),
+          )}
+        />
+      )}
+
       {/* TAB: Course Library */}
       {tab === "library" && (
         <div className="space-y-4">
@@ -524,6 +635,22 @@ export default function CurriculumPage() {
                 {skillsData.summary.passedQuizzes}
               </p>
             </div>
+            {hubData && (
+              <>
+                <div className="rounded-2xl border border-[var(--cg-border)] bg-[var(--cg-surface)] p-3.5">
+                  <p className="text-xs text-[var(--cg-text-muted)]">Challenges Solved</p>
+                  <p className="mt-1 font-headline text-base font-bold text-[var(--cg-success)]">
+                    {hubData.stats.solvedChallengesCount}/{hubData.stats.challengesCount}
+                  </p>
+                </div>
+                <div className="rounded-2xl border border-[var(--cg-border)] bg-[var(--cg-surface)] p-3.5">
+                  <p className="text-xs text-[var(--cg-text-muted)]">Exercises Solved</p>
+                  <p className="mt-1 font-headline text-base font-bold">
+                    {hubData.stats.solvedExercisesCount}
+                  </p>
+                </div>
+              </>
+            )}
           </div>
 
           <div className="space-y-2.5">

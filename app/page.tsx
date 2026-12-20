@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { AuthForm } from "@/features/auth/auth-form";
+import { IntroSplash } from "@/components/brand/intro-splash";
 import { getOptionalSession } from "@/server/auth/session";
 import { getStudentProfile } from "@/server/services/profile-service";
 
@@ -27,5 +27,5 @@ export default async function HomePage() {
     redirect(destination);
   }
 
-  return <AuthForm mode="sign-in" />;
+  return <IntroSplash />;
 }

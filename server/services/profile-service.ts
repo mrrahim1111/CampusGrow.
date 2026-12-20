@@ -13,6 +13,7 @@ import {
   upsertPreferences,
   upsertProfile,
 } from "@/server/db/repositories/profile-repository";
+import { getStudentRoadmap, selectTargetRole } from "./career-service";
 
 export async function getUserAvatar(userId: string) {
   return findUserAvatar(userId);
@@ -30,12 +31,11 @@ export async function saveUserAvatar(userId: string, input: unknown) {
   return updateUserAvatar(userId, parsed.data.image);
 }
 
-export async function getStudentProfile(userId: string, email: string) {
-  const profile = await findProfileByUserId(userId);
-  if (!profile) {
-    return null;
-  }
-
+function serializeProfile(
+  profile: NonNullable<Awaited<ReturnType<typeof findProfileByUserId>>>,
+  email: string,
+  careerGoal: { roleSlug: string; roleTitle: string } | null,
+) {
   return {
     userId: profile.userId,
     email,
@@ -46,9 +46,55 @@ export async function getStudentProfile(userId: string, email: string) {
     college: profile.college,
     yearOfStudy: profile.yearOfStudy,
     semester: profile.semester,
+    graduationYear: profile.graduationYear ?? null,
+    skills: profile.skillsJson ?? [],
+    interests: profile.interestsJson ?? [],
+    careerGoalSlug: careerGoal?.roleSlug ?? null,
+    careerGoalTitle: careerGoal?.roleTitle ?? null,
     onboardingStep: profile.onboardingStep,
     updatedAt: profile.updatedAt.toISOString(),
   };
+}
+
+function serializePreferences(
+  prefs: NonNullable<Awaited<ReturnType<typeof findPreferencesByUserId>>>,
+) {
+  return {
+    userId: prefs.userId,
+    theme: prefs.theme,
+    learningPace: prefs.learningPace as "light" | "steady" | "intensive",
+    emailNotifications: prefs.emailNotifications,
+    mentorHistoryEnabled: prefs.mentorHistoryEnabled,
+    remindersEnabled: prefs.remindersEnabled,
+    preferredStudyTime: prefs.preferredStudyTime,
+    dailyStudyMinutes: prefs.dailyStudyMinutes,
+    weeklyGoalHours: prefs.weeklyGoalHours,
+    preferredStudyDays: prefs.preferredStudyDaysJson ?? [
+      "Mon",
+      "Wed",
+      "Fri",
+      "Sat",
+    ],
+    updatedAt: prefs.updatedAt.toISOString(),
+  };
+}
+
+export async function getStudentProfile(userId: string, email: string) {
+  const [profile, roadmap] = await Promise.all([
+    findProfileByUserId(userId),
+    getStudentRoadmap(userId),
+  ]);
+  if (!profile) {
+    return null;
+  }
+
+  return serializeProfile(
+    profile,
+    email,
+    roadmap
+      ? { roleSlug: roadmap.roleSlug, roleTitle: roadmap.roleTitle }
+      : null,
+  );
 }
 
 export async function saveStudentProfile(
@@ -65,37 +111,66 @@ export async function saveStudentProfile(
     );
   }
 
-  const existing = await findProfileByUserId(userId);
+  const [existing, currentRoadmap] = await Promise.all([
+    findProfileByUserId(userId),
+    getStudentRoadmap(userId),
+  ]);
   const nextStep =
     existing?.onboardingStep === "completed" ? "completed" : "role";
 
   const saved = await upsertProfile({
     userId,
-    ...parsed.data,
+    fullName: parsed.data.fullName,
+    dateOfBirth: parsed.data.dateOfBirth,
+    branch: parsed.data.branch,
+    college: parsed.data.college,
+    yearOfStudy: parsed.data.yearOfStudy,
+    semester: parsed.data.semester,
+    graduationYear:
+      parsed.data.graduationYear !== undefined
+        ? parsed.data.graduationYear
+        : existing?.graduationYear ?? null,
+    skillsJson:
+      parsed.data.skills !== undefined
+        ? Array.from(new Set(parsed.data.skills.map((s) => s.trim()).filter(Boolean)))
+        : existing?.skillsJson ?? [],
+    interestsJson:
+      parsed.data.interests !== undefined
+        ? Array.from(
+            new Set(parsed.data.interests.map((s) => s.trim()).filter(Boolean)),
+          )
+        : existing?.interestsJson ?? [],
     onboardingStep: nextStep,
   });
 
-  return {
-    userId: saved.userId,
-    email,
-    fullName: saved.fullName,
-    dateOfBirth: saved.dateOfBirth,
-    age: calculateAgeFromDob(saved.dateOfBirth),
-    branch: saved.branch,
-    college: saved.college,
-    yearOfStudy: saved.yearOfStudy,
-    semester: saved.semester,
-    onboardingStep: saved.onboardingStep,
-    updatedAt: saved.updatedAt.toISOString(),
-  };
+  let activeCareer = currentRoadmap
+    ? { roleSlug: currentRoadmap.roleSlug, roleTitle: currentRoadmap.roleTitle }
+    : null;
+
+  if (
+    parsed.data.careerGoalSlug &&
+    parsed.data.careerGoalSlug !== currentRoadmap?.roleSlug
+  ) {
+    const selected = await selectTargetRole(userId, {
+      roleSlug: parsed.data.careerGoalSlug,
+      selectionSource: "direct",
+    });
+    activeCareer = {
+      roleSlug: selected.role.slug,
+      roleTitle: selected.role.title,
+    };
+  }
+
+  return serializeProfile(saved, email, activeCareer);
 }
 
 export async function getStudentPreferences(userId: string) {
   const prefs = await findPreferencesByUserId(userId);
   if (prefs) {
-    return prefs;
+    return serializePreferences(prefs);
   }
-  return upsertPreferences(userId, {});
+  const created = await upsertPreferences(userId, {});
+  return serializePreferences(created);
 }
 
 export async function updateStudentPreferences(userId: string, input: unknown) {
@@ -107,5 +182,12 @@ export async function updateStudentPreferences(userId: string, input: unknown) {
       400,
     );
   }
-  return upsertPreferences(userId, parsed.data);
+  const { preferredStudyDays, ...rest } = parsed.data;
+  const saved = await upsertPreferences(userId, {
+    ...rest,
+    ...(preferredStudyDays !== undefined
+      ? { preferredStudyDaysJson: preferredStudyDays }
+      : {}),
+  });
+  return serializePreferences(saved);
 }

@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ArrowLeft, Bookmark, Check, Copy, ExternalLink } from "lucide-react";
+import { ArrowLeft, Bookmark, Check, ExternalLink, Sparkles } from "lucide-react";
 import { StatusBanner } from "@/components/feedback/status-banner";
+import { LearningCodePlayground } from "@/components/learning/code-playground";
+import { MentorMarkdownRenderer } from "@/components/mentor/markdown-renderer";
 import { apiFetch } from "@/lib/api-client";
 
 interface LessonResourceItem {
@@ -69,8 +71,11 @@ export default function LessonReaderPage() {
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [quizResult, setQuizResult] = useState<QuizFeedback | null>(null);
   const [progressSaved, setProgressSaved] = useState(false);
-  const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
   const [bookmarked, setBookmarked] = useState(false);
+  const [assistantOpen, setAssistantOpen] = useState(false);
+  const [assistantPrompt, setAssistantPrompt] = useState("");
+  const [assistantAnswer, setAssistantAnswer] = useState<string | null>(null);
+  const [assistantBusy, setAssistantBusy] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -119,10 +124,24 @@ export default function LessonReaderPage() {
     }
   }
 
-  async function copyCode(code: string, index: number) {
-    await navigator.clipboard.writeText(code);
-    setCopiedIndex(index);
-    setTimeout(() => setCopiedIndex(null), 1500);
+  async function askLessonAssistant(promptOverride?: string) {
+    const qText = (promptOverride ?? assistantPrompt).trim();
+    if (!qText || assistantBusy) return;
+    setAssistantBusy(true);
+    try {
+      const res = await apiFetch<{ reply: string }>("/api/learning/assistant", {
+        method: "POST",
+        body: JSON.stringify({ lessonId, question: qText }),
+      });
+      setAssistantAnswer(res.reply);
+      if (!promptOverride) setAssistantPrompt("");
+    } catch (err) {
+      setAssistantAnswer(
+        err instanceof Error ? err.message : "Could not reach AI Assistant.",
+      );
+    } finally {
+      setAssistantBusy(false);
+    }
   }
 
   async function handleBookmark() {
@@ -314,32 +333,82 @@ export default function LessonReaderPage() {
             )}
 
             {lesson.content.codeExamples.map((ex, idx) => (
-              <section key={idx} className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-semibold">{ex.title}</h3>
-                  <button
-                    type="button"
-                    onClick={() => copyCode(ex.code, idx)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-[var(--cg-border)] px-2.5 py-1 text-xs font-medium hover:bg-[var(--cg-surface-muted)]"
-                  >
-                    {copiedIndex === idx ? (
-                      <>
-                        <Check className="h-3.5 w-3.5 text-[var(--cg-success)]" aria-hidden="true" />
-                        Copied
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                        Copy
-                      </>
-                    )}
-                  </button>
-                </div>
-                <pre className="overflow-x-auto rounded-2xl bg-[var(--cg-code-background)] p-4 text-xs text-[var(--cg-code-text)]">
-                  <code>{ex.code}</code>
-                </pre>
-              </section>
+              <LearningCodePlayground
+                key={idx}
+                title={ex.title}
+                language={ex.language}
+                initialCode={ex.code}
+              />
             ))}
+
+            {/* Contextual Lesson AI Learning Assistant */}
+            <section className="rounded-2xl border border-[var(--cg-emerald-accent)]/30 bg-[var(--cg-surface-muted)]/70 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Sparkles className="h-4 w-4 text-[var(--cg-primary)]" aria-hidden="true" />
+                  <h2 className="text-sm font-semibold text-[var(--cg-text)]">
+                    Lesson AI Learning Assistant
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setAssistantOpen((v) => !v)}
+                  className="rounded-full bg-[var(--cg-cta-dark-bg)] px-3 py-1 font-label text-xs font-semibold text-[var(--cg-cta-dark-text)]"
+                >
+                  {assistantOpen ? "Hide Assistant" : "Ask About This Lesson"}
+                </button>
+              </div>
+
+              {assistantOpen && (
+                <div className="mt-3 space-y-2.5">
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      "Explain this concept simpler",
+                      "Give me another practical example",
+                      "What mistakes should I avoid?",
+                      "Give me a hint for the quiz",
+                    ].map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => void askLessonAssistant(preset)}
+                        className="rounded-full border border-[var(--cg-border)] bg-[var(--cg-surface)] px-2.5 py-1 text-[11px] font-medium hover:border-[var(--cg-emerald-accent)]"
+                      >
+                        {preset}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={assistantPrompt}
+                      onChange={(e) => setAssistantPrompt(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          void askLessonAssistant();
+                        }
+                      }}
+                      placeholder="Ask for clarification, hints, or debugging help..."
+                      className="flex-1 rounded-xl border border-[var(--cg-border)] bg-[var(--cg-surface)] px-3 py-2 text-xs text-[var(--cg-text)]"
+                    />
+                    <button
+                      type="button"
+                      disabled={assistantBusy || !assistantPrompt.trim()}
+                      onClick={() => void askLessonAssistant()}
+                      className="rounded-xl bg-[var(--cg-primary)] px-3.5 py-2 text-xs font-semibold text-[var(--cg-on-primary)] disabled:opacity-60"
+                    >
+                      {assistantBusy ? "..." : "Ask"}
+                    </button>
+                  </div>
+                  {assistantAnswer && (
+                    <div className="rounded-xl border border-[var(--cg-border)] bg-[var(--cg-surface)] p-3.5 text-xs">
+                      <MentorMarkdownRenderer content={assistantAnswer} />
+                    </div>
+                  )}
+                </div>
+              )}
+            </section>
 
             <div className="flex items-center justify-between border-t border-[var(--cg-border)] pt-5">
               <span className="text-xs text-[var(--cg-text-muted)]">

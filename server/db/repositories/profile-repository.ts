@@ -38,38 +38,63 @@ export async function upsertProfile(data: {
   college: string;
   yearOfStudy: number;
   semester: number;
+  graduationYear?: number | null;
+  skillsJson?: string[];
+  interestsJson?: string[];
   onboardingStep?: "profile" | "role" | "completed";
 }) {
   const db = getDb();
   const now = new Date();
-  const [saved] = await db
-    .insert(profiles)
-    .values({
-      userId: data.userId,
-      fullName: data.fullName,
-      dateOfBirth: data.dateOfBirth,
-      branch: data.branch,
-      college: data.college,
-      yearOfStudy: data.yearOfStudy,
-      semester: data.semester,
-      onboardingStep: data.onboardingStep ?? "role",
-      createdAt: now,
-      updatedAt: now,
-    })
-    .onConflictDoUpdate({
-      target: profiles.userId,
-      set: {
+  const [saved] = await db.transaction(async (tx) => {
+    const rows = await tx
+      .insert(profiles)
+      .values({
+        userId: data.userId,
         fullName: data.fullName,
         dateOfBirth: data.dateOfBirth,
         branch: data.branch,
         college: data.college,
         yearOfStudy: data.yearOfStudy,
         semester: data.semester,
-        ...(data.onboardingStep ? { onboardingStep: data.onboardingStep } : {}),
+        graduationYear: data.graduationYear ?? null,
+        skillsJson: data.skillsJson ?? [],
+        interestsJson: data.interestsJson ?? [],
+        onboardingStep: data.onboardingStep ?? "role",
+        createdAt: now,
         updatedAt: now,
-      },
-    })
-    .returning();
+      })
+      .onConflictDoUpdate({
+        target: profiles.userId,
+        set: {
+          fullName: data.fullName,
+          dateOfBirth: data.dateOfBirth,
+          branch: data.branch,
+          college: data.college,
+          yearOfStudy: data.yearOfStudy,
+          semester: data.semester,
+          ...(data.graduationYear !== undefined
+            ? { graduationYear: data.graduationYear }
+            : {}),
+          ...(data.skillsJson !== undefined
+            ? { skillsJson: data.skillsJson }
+            : {}),
+          ...(data.interestsJson !== undefined
+            ? { interestsJson: data.interestsJson }
+            : {}),
+          ...(data.onboardingStep ? { onboardingStep: data.onboardingStep } : {}),
+          updatedAt: now,
+        },
+      })
+      .returning();
+
+    // Sync users.name so dashboard greeting & auth header immediately reflect profile edits
+    await tx
+      .update(users)
+      .set({ name: data.fullName, updatedAt: now })
+      .where(eq(users.id, data.userId));
+
+    return rows;
+  });
 
   return saved!;
 }
@@ -101,6 +126,11 @@ export async function upsertPreferences(
     learningPace?: "light" | "steady" | "intensive";
     emailNotifications?: boolean;
     mentorHistoryEnabled?: boolean;
+    remindersEnabled?: boolean;
+    preferredStudyTime?: string;
+    dailyStudyMinutes?: number;
+    weeklyGoalHours?: number;
+    preferredStudyDaysJson?: string[];
   },
 ) {
   const db = getDb();
@@ -109,10 +139,20 @@ export async function upsertPreferences(
     .insert(userPreferences)
     .values({
       userId,
-      theme: patch.theme ?? "system",
+      theme: patch.theme ?? "light",
       learningPace: patch.learningPace ?? "steady",
       emailNotifications: patch.emailNotifications ?? true,
       mentorHistoryEnabled: patch.mentorHistoryEnabled ?? true,
+      remindersEnabled: patch.remindersEnabled ?? false,
+      preferredStudyTime: patch.preferredStudyTime ?? "19:00",
+      dailyStudyMinutes: patch.dailyStudyMinutes ?? 45,
+      weeklyGoalHours: patch.weeklyGoalHours ?? 6,
+      preferredStudyDaysJson: patch.preferredStudyDaysJson ?? [
+        "Mon",
+        "Wed",
+        "Fri",
+        "Sat",
+      ],
       updatedAt: now,
     })
     .onConflictDoUpdate({

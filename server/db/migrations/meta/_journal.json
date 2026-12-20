@@ -57,6 +57,20 @@
       "when": 1797737875955,
       "tag": "0007_third_gwen_stacy",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797754428473,
+      "tag": "0008_tidy_gertrude_yorkes",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797759017856,
+      "tag": "0009_marvelous_sersi",
+      "breakpoints": true
     }
   ]
 }

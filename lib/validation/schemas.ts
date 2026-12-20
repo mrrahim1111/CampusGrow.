@@ -14,6 +14,10 @@ export const profileUpsertSchema = z.object({
   college: z.string().trim().min(2).max(160),
   yearOfStudy: z.number().int().min(1).max(6),
   semester: z.number().int().min(1).max(12),
+  graduationYear: z.number().int().min(2020).max(2036).nullable().optional(),
+  skills: z.array(z.string().trim().min(1).max(60)).max(25).optional(),
+  interests: z.array(z.string().trim().min(1).max(60)).max(25).optional(),
+  careerGoalSlug: z.string().trim().min(1).max(120).nullable().optional(),
 });
 
 export const profileImageSchema = z.object({
@@ -34,6 +38,18 @@ export const preferencesUpdateSchema = z.object({
   learningPace: z.enum(["light", "steady", "intensive"]).optional(),
   emailNotifications: z.boolean().optional(),
   mentorHistoryEnabled: z.boolean().optional(),
+  remindersEnabled: z.boolean().optional(),
+  preferredStudyTime: z
+    .string()
+    .regex(/^([01]\d|2[0-3]):([0-5]\d)$/, "Study time must be HH:MM (24-hour)")
+    .optional(),
+  dailyStudyMinutes: z.number().int().min(10).max(360).optional(),
+  weeklyGoalHours: z.number().int().min(1).max(60).optional(),
+  preferredStudyDays: z
+    .array(z.enum(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]))
+    .min(1)
+    .max(7)
+    .optional(),
 });
 
 export const roleDiscoveryInputSchema = z.object({
@@ -146,6 +162,9 @@ export const notificationsPatchSchema = z.object({
 
 export const accountDeleteSchema = z.object({
   confirmEmail: z.string().trim().email(),
+  confirmPhrase: z.literal("DELETE", {
+    message: 'Type "DELETE" to confirm permanent account deletion.',
+  }),
 });
 
 export const executionRunSchema = z.object({

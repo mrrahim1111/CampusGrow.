@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { CheckCircle2, Cpu, Plus, Shield } from "lucide-react";
 import { StatusBanner } from "@/components/feedback/status-banner";
+import { AdminGeminiContentCard } from "@/components/learning/admin-gemini-studio";
 import { AdminProvidersCard } from "@/components/project-hub/admin-providers-card";
 import { apiFetch } from "@/lib/api-client";
 
@@ -275,10 +276,10 @@ export default function AdminDashboardPage() {
         >
           <h2 className="flex items-center gap-2 text-base font-semibold">
             <Cpu className="h-4 w-4 text-[var(--cg-primary)]" aria-hidden="true" />
-            Zero-Paid-API Curriculum Generator (Ollama)
+            AI Curriculum Generator (Gemini Primary / Ollama Fallback)
           </h2>
           <p className="text-xs text-[var(--cg-text-muted)]">
-            Generates a staged 5-level curriculum draft using local open-weight models. Published student curricula remain active even if Ollama is offline.
+            Generates a staged 5-level curriculum draft via Gemini API (falling back to Ollama if Gemini is unset). Published curricula stay active cleanly.
           </p>
           <select
             value={genRoleSlug}
@@ -357,6 +358,8 @@ export default function AdminDashboardPage() {
           ))}
         </div>
       </section>
+
+      <AdminGeminiContentCard />
 
       <AdminProvidersCard />
     </div>

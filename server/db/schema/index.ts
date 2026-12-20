@@ -1,6 +1,7 @@
 export * from "./identity";
 export * from "./careers";
 export * from "./learning";
+export * from "./learning_platform";
 export * from "./assessment";
 export * from "./mentor";
 export * from "./projects";

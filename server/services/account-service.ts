@@ -17,6 +17,7 @@ import {
   projects,
   quizAttempts,
   roleDiscoveryResults,
+  sessions,
   skillProgress,
   userPreferences,
   userRoleSelections,
@@ -139,7 +140,8 @@ export async function deleteStudentAccount(params: {
   if (!parsed.success) {
     throw new AppError(
       "BAD_REQUEST",
-      "Provide your account email to confirm deletion.",
+      parsed.error.issues[0]?.message ??
+        'Provide your email and type "DELETE" to confirm permanent deletion.',
       400,
     );
   }
@@ -156,15 +158,20 @@ export async function deleteStudentAccount(params: {
   }
 
   const db = getDb();
-  await deleteUserStorageFolder(params.userId);
-  const [deleted] = await db
-    .delete(users)
-    .where(eq(users.id, params.userId))
-    .returning({ id: users.id });
+  const deleted = await db.transaction(async (tx) => {
+    await tx.delete(sessions).where(eq(sessions.userId, params.userId));
+    const [row] = await tx
+      .delete(users)
+      .where(eq(users.id, params.userId))
+      .returning({ id: users.id });
+    return row ?? null;
+  });
 
   if (!deleted) {
     throw new AppError("NOT_FOUND", "Account not found.", 404);
   }
+
+  await deleteUserStorageFolder(params.userId).catch(() => {});
 
   return { deletedUserId: deleted.id };
 }

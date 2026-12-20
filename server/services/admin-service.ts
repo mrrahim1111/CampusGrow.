@@ -1,7 +1,9 @@
 import { desc, eq } from "drizzle-orm";
 import { z } from "zod";
+import { getServerEnv } from "@/lib/env";
 import { AppError } from "@/lib/errors";
 import { generateCurriculumDraftWithOllama } from "@/server/ai/ollama";
+import { callGeminiProvider } from "@/server/ai/providers";
 import { evaluateRoleCurriculumCompleteness } from "./curriculum-engine";
 import { getDb } from "@/server/db";
 import {
@@ -217,22 +219,64 @@ export async function adminGenerateCurriculumDraft(
   const availableCourses = await db.select().from(courses);
   const availableSlugs = availableCourses.map((c) => c.slug);
 
+  const geminiKey = getServerEnv().GEMINI_API_KEY?.trim();
+
   const [job] = await db
     .insert(curriculumGenerationJobs)
     .values({
       roleId: role.id,
       actorUserId,
       status: "running",
-      modelName: process.env.OLLAMA_MODEL ?? "llama3.1:8b",
+      modelName: geminiKey
+        ? getServerEnv().GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite"
+        : process.env.OLLAMA_MODEL ?? "llama3.1:8b",
     })
     .returning();
 
   try {
-    const { modelName, draft } = await generateCurriculumDraftWithOllama({
-      roleTitle: role.title,
-      roleSummary: role.summary,
-      availableCourseSlugs: availableSlugs,
-    });
+    let modelName = "";
+    let draft: {
+      title: string;
+      summary: string;
+      estimatedHours: number;
+      levels: Array<{
+        levelNumber: number;
+        title: string;
+        purpose: string;
+        recommendedCourseSlugs: string[];
+      }>;
+    };
+
+    if (geminiKey) {
+      const gemRes = await callGeminiProvider(geminiKey, {
+        systemInstruction:
+          "You are a Computer Science curriculum architect. Return ONLY valid raw JSON.",
+        messages: [
+          {
+            role: "user",
+            content: `Create a 5-level curriculum draft for role "${role.title}".
+Summary: ${role.summary}
+Select course slugs strictly from this catalog: ${availableSlugs.slice(0, 60).join(", ")}.
+JSON format: {"title":"...","summary":"...","estimatedHours":120,"levels":[{"levelNumber":1,"title":"Foundations","purpose":"...","recommendedCourseSlugs":["..."]}, ...1..5]}`,
+          },
+        ],
+        jsonMode: true,
+        temperature: 0.2,
+      });
+      const parsed = JSON.parse(
+        gemRes.text.replace(/^```json\s*/i, "").replace(/\s*```$/i, "").trim(),
+      ) as typeof draft;
+      modelName = gemRes.modelId;
+      draft = parsed;
+    } else {
+      const fallback = await generateCurriculumDraftWithOllama({
+        roleTitle: role.title,
+        roleSummary: role.summary,
+        availableCourseSlugs: availableSlugs,
+      });
+      modelName = fallback.modelName;
+      draft = fallback.draft;
+    }
 
     const [draftCurriculum] = await db
       .insert(curricula)

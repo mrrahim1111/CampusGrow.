@@ -114,6 +114,12 @@ export const profiles = pgTable(
     college: text("college").notNull(),
     yearOfStudy: smallint("year_of_study").notNull(),
     semester: smallint("semester").notNull(),
+    graduationYear: smallint("graduation_year"),
+    skillsJson: jsonb("skills_json").$type<string[]>().notNull().default([]),
+    interestsJson: jsonb("interests_json")
+      .$type<string[]>()
+      .notNull()
+      .default([]),
     onboardingStep: text("onboarding_step").notNull().default("profile"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
@@ -150,6 +156,14 @@ export const userPreferences = pgTable(
     mentorHistoryEnabled: boolean("mentor_history_enabled")
       .notNull()
       .default(true),
+    remindersEnabled: boolean("reminders_enabled").notNull().default(false),
+    preferredStudyTime: text("preferred_study_time").notNull().default("19:00"),
+    dailyStudyMinutes: smallint("daily_study_minutes").notNull().default(45),
+    weeklyGoalHours: smallint("weekly_goal_hours").notNull().default(6),
+    preferredStudyDaysJson: jsonb("preferred_study_days_json")
+      .$type<string[]>()
+      .notNull()
+      .default(["Mon", "Wed", "Fri", "Sat"]),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -162,6 +176,14 @@ export const userPreferences = pgTable(
     check(
       "user_preferences_pace_check",
       sql`${t.learningPace} IN ('light', 'steady', 'intensive')`,
+    ),
+    check(
+      "user_preferences_daily_minutes_check",
+      sql`${t.dailyStudyMinutes} >= 10 AND ${t.dailyStudyMinutes} <= 360`,
+    ),
+    check(
+      "user_preferences_weekly_hours_check",
+      sql`${t.weeklyGoalHours} >= 1 AND ${t.weeklyGoalHours} <= 60`,
     ),
   ],
 );
